@@ -1,0 +1,15 @@
+{
+  "name": "iceledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IceLedger monorepo: independent frontend/ (Next.js) and backend/ (Lambda + DynamoDB + allocation engine)",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "test:backend": "npm --prefix backend test",
+    "typecheck:backend": "npm --prefix backend run typecheck",
+    "build:backend": "npm --prefix backend run build && npm --prefix backend run build:lambda",
+    "build:frontend": "npm --prefix frontend run build",
+    "deploy:backend": "npm --prefix backend run build:lambda && sam deploy --template-file backend/infra/template.yaml"
+  }
+}

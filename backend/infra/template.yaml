@@ -1,0 +1,239 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  IceLedger Backend (AWS Winter Hacks) - Deterministic ice-reservoir water allocation API.
+  Deploys API Gateway HTTP API, Node.js 20 Lambda, and 4 on-demand DynamoDB tables with least-privilege IAM.
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+  AllowedOrigins:
+    Type: String
+    Default: http://localhost:3000
+    Description: Comma-separated allowed CORS origins (add your AWS Amplify Hosting URL here)
+
+Globals:
+  Function:
+    Timeout: 15
+    MemorySize: 256
+    Runtime: nodejs20.x
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        STORAGE_MODE: dynamodb
+        RESERVOIRS_TABLE: !Ref ReservoirsTable
+        VILLAGES_TABLE: !Ref VillagesTable
+        REQUESTS_TABLE: !Ref RequestsTable
+        RUNS_TABLE: !Ref RunsTable
+        ALLOWED_ORIGINS: !Ref AllowedOrigins
+        NODE_OPTIONS: --enable-source-maps
+
+Resources:
+  # -----------------------------
+  # API Gateway HTTP API (with CORS + Throttling)
+  # -----------------------------
+  IceLedgerHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 25
+        ThrottlingRateLimit: 10
+      CorsConfiguration:
+        AllowOrigins:
+          - http://localhost:3000
+          - !Ref AllowedOrigins
+        AllowHeaders:
+          - content-type
+          - authorization
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - OPTIONS
+        MaxAge: 300
+
+  # -----------------------------
+  # Lambda Function (runs deterministic allocation engine + DynamoDB)
+  # -----------------------------
+  IceLedgerApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub iceledger-api-${StageName}
+      CodeUri: ../dist/lambda
+      Handler: index.handler
+      Description: IceLedger deterministic allocation API (zero LLM decisions)
+      Policies:
+        # Least-privilege IAM scoped strictly to IceLedger's 4 DynamoDB tables
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:Scan
+              Resource:
+                - !GetAtt ReservoirsTable.Arn
+                - !GetAtt VillagesTable.Arn
+                - !GetAtt RequestsTable.Arn
+                - !GetAtt RunsTable.Arn
+      Events:
+        GetHealth:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /health
+            Method: GET
+        GetState:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /state
+            Method: GET
+        PostSeed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /seed
+            Method: POST
+        PostReset:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /reset
+            Method: POST
+        PutRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /requests/{villageId}
+            Method: PUT
+        PostAllocate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /allocate
+            Method: POST
+        PostCompare:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /compare
+            Method: POST
+        GetRuns:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /runs
+            Method: GET
+        GetRunById:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /runs/{runId}
+            Method: GET
+        ApproveRun:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /runs/{runId}/approve
+            Method: POST
+        OptionsProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /{proxy+}
+            Method: OPTIONS
+
+  IceLedgerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${IceLedgerApiFunction}
+      RetentionInDays: 14
+
+  # -----------------------------
+  # DynamoDB Tables (On-Demand / PAY_PER_REQUEST)
+  # -----------------------------
+  ReservoirsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub iceledger-reservoirs-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  VillagesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub iceledger-villages-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: reservoirId
+          AttributeType: S
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: reservoirId
+          KeyType: HASH
+        - AttributeName: id
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub iceledger-requests-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: reservoirId
+          AttributeType: S
+        - AttributeName: villageId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: reservoirId
+          KeyType: HASH
+        - AttributeName: villageId
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+
+  RunsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub iceledger-runs-${StageName}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for IceLedger HTTP API (use as NEXT_PUBLIC_API_BASE_URL in frontend)
+    Value: !Sub https://${IceLedgerHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  FunctionName:
+    Description: Lambda function name (for CloudWatch logs evidence)
+    Value: !Ref IceLedgerApiFunction
+  ReservoirsTableName:
+    Value: !Ref ReservoirsTable
+  VillagesTableName:
+    Value: !Ref VillagesTable
+  RequestsTableName:
+    Value: !Ref RequestsTable
+  RunsTableName:
+    Value: !Ref RunsTable

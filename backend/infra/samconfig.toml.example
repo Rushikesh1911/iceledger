@@ -1,0 +1,9 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "iceledger-backend-prod"
+resolve_s3 = true
+region = "ap-south-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "StageName=prod AllowedOrigins=https://YOUR_AMPLIFY_DOMAIN.amplifyapp.com"
