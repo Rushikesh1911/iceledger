@@ -5,10 +5,12 @@ import type { PolicyType } from '@/lib/types';
 import { POLICY_META } from '@/lib/format';
 
 export function PageSkeleton({ cards = 4 }: { cards?: number }) {
+  const lgCols =
+    cards <= 2 ? 'lg:grid-cols-2' : cards === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4';
   return (
     <div className="space-y-6 animate-pulse">
       <div className="h-8 w-64 bg-slate-200 rounded-lg" />
-      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-${Math.min(cards, 4)} gap-4`}>
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${lgCols} gap-4`}>
         {Array.from({ length: cards }).map((_, i) => (
           <div key={i} className="h-28 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
             <div className="h-3 w-24 bg-slate-200 rounded" />

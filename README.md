@@ -1,0 +1,286 @@
+# IceLedger
+
+> **Every drop accounted for. Every allocation explained.**
+
+IceLedger is a transparent, deterministic water-allocation decision-support tool for community ice reservoirs (Ice Stupas in Ladakh). It does **not** create water, use IoT/sensors, or predict ice melt. When spring meltwater is lower than village demand, IceLedger runs three allocation policies side by side on the exact same shortage and explains every single litre.
+
+**Positioning:** AI never decides who gets water. Deterministic code decides. Every run is reproducible, auditable, and backed by immutable snapshots.
+
+> **Synthetic Data Notice:** All reservoir volumes, village requests, entitlements, crop stages, and policy weights in this repository are **synthetic demo defaults** (`isSimulated: true`) — not real Ladakh hydrology or customary water law.
+
+---
+
+## Table of Contents
+
+- [Problem](#problem)
+- [Why It Matters](#why-it-matters)
+- [How It Works](#how-it-works)
+- [Features](#features)
+- [Allocation Algorithm](#allocation-algorithm)
+- [AWS Architecture](#aws-architecture)
+- [Repository Structure](#repository-structure)
+- [Tech Stack](#tech-stack)
+- [Live URL & Demo Video](#live-url--demo-video)
+- [Setup & Running Independently](#setup--running-independently)
+- [Environment Variables](#environment-variables)
+- [Seed Data](#seed-data)
+- [Running Tests](#running-tests)
+- [Deploying to AWS](#deploying-to-aws)
+- [Limitations](#limitations)
+- [Future Scope](#future-scope)
+- [AI Tools Used Disclosure](#ai-tools-used-disclosure)
+
+---
+
+## Problem
+
+Community ice reservoirs freeze winter stream water so villages can irrigate crops in early spring. When spring arrives, village requests often exceed stored supply (in our seeded demo: **100,000 L available vs 160,000 L requested — short by 60,000 L**). Ad-hoc rules like First-Come-First-Served or naive equal splits silently break traditional rights, starve critical crops, or leave late-arriving villages with zero water.
+
+## Why It Matters
+
+Water committees need a neutral, inspectable ledger where every decision can be challenged, simulated under different drought levels, and justified in plain language before a single sluice gate opens.
+
+## How It Works
+
+1. Village requests (crop, growth stage, area, urgency, minimum survival floor, entitlement, prior fulfilment) are stored in DynamoDB (or in-memory store for local development).
+2. A **pure TypeScript allocation engine** runs server-side inside AWS Lambda. The frontend contains **zero allocation math** and **zero AWS SDK imports**.
+3. The engine computes exact integer-litre allocations under three policies (`fcfs`, `equal`, `iceledger`), checks hard invariants, flags violations explicitly, and builds deterministic explanation strings directly from computed numbers.
+4. Every saved run persists its exact input snapshot, policy weights, results, totals, violations, fairness metrics, and approval status (`draft` / `approved`).
+
+## Features
+
+- **5 Focused Pages:**
+   - **Overview:** KPI cards (available, requested, allocated, unmet), shortage alert banner, demand vs latest allocation chart, latest saved run card.
+   - **Requests:** Editable village table with validation (`minimum <= requested`), entitlement-cap warning (`entitlement > request`), and a **Reset demo data** button scoped only to the seeded demo reservoir.
+   - **Allocate:** Choose a policy, toggle hard vs soft entitlements, run and save to history, approve runs, inspect deterministic per-village explanations + top 2 contributing factor badges, and view the *"How IceLedger decides"* plain-words explainer panel.
+   - **Compare (Centrepiece):** Side-by-side grouped bar chart, fairness & constraint metrics table (with red highlights on violations), plain-language *"Why they differ"* summary computed from actual results, interactive **what-if water slider (60k–160k L)**, **Hard Entitlements toggle**, and **Save Snapshot to History**.
+   - **History:** Full audit trail of pre-seeded and saved runs, inspect exact JSON input snapshots & policy weights, approve draft runs, and compare any two saved runs side by side.
+- **Cold-start resilience:** 15-second fetch timeout, loading skeletons, retry buttons, and live `GET /health` API status in the footer.
+- **Structured CloudWatch logging:** Every allocation run logs `{ level, event: "allocation_run", runId, policy, totals, violationsCount }`.
+
+---
+
+## Allocation Algorithm
+
+All policies obey strict invariants enforced in `backend/src/engine/`:
+- Integer litres only; deterministic (ties break by village ID ascending).
+- `Σ allocated <= availableWater` and `0 <= allocated_i <= requested_i`.
+- If `Σ requested <= availableWater`, every village receives its full request and leftover stays unallocated.
+- All proportional splits use **water-filling + largest-remainder rounding**, terminating in at most `villages.length + 1` iterations so zero litres are created or lost.
+- Input validation rejects negatives, `NaN`, non-integers, `minimum > request`, duplicate IDs, empty village lists, and invalid weights (must sum to `1.0`, or all `0` for equal fallback). If `entitlement > request`, it is **not** an error: the floor is capped at `request` with an explicit warning.
+
+### Policy A — First-Come-First-Served (`fcfs`)
+Sort requests by `submittedAt` (tie-break by `id`). Award `min(request, remaining)` until water runs out. On seed data: `A=35,000 L`, `B=40,000 L`, `C=25,000 L`, `D=0 L`, `E=0 L`.
+
+### Policy B — Equal Share (`equal`)
+Split available water equally across villages using capped water-filling and largest-remainder rounding. On seed data: `20,000 L` each.
+
+### Policy C — IceLedger (`iceledger`, two-stage constraint-aware)
+
+**Stage 1 — Guaranteed Floors:**
+- When `entitlementsAreHard = true` (default): `floor_i = min(request_i, max(minimum_i, entitlement_i))`.
+- When `entitlementsAreHard = false`: `floor_i = min(request_i, minimum_i)` (entitlement only contributes to the priority score).
+- If `Σ floor_i <= availableWater`, every floor is allocated in full.
+- If `Σ floor_i > availableWater`, the engine enters **`SHORTAGE MODE`**: available water is split across floors proportionally to `priorityScore_i × floor_i` (capped at `floor_i`), and every missed minimum or entitlement is explicitly flagged in `violations`.
+
+**Stage 2 — Remaining Water:**
+- `remaining = availableWater - Σ floor_i`
+- `unmet_i = request_i - floor_i`
+- Distribute `remaining` proportionally to `weight_i = priorityScore_i × unmet_i` using capped water-filling + largest-remainder rounding.
+
+**Priority Score (0..1, demo default weights sum to 1.0):**
+- `entitlement` (`0.25`): `effectiveEntitlement_i / max(effectiveEntitlement)` (`0` if all zero)
+- `cropStage` (`0.25`): `{ Maturity: 0.25, Establishment: 0.50, Vegetative: 0.75, Flowering: 1.00 }`
+- `urgency` (`0.20`): `{ Low: 0.25, Medium: 0.50, High: 0.75, Critical: 1.00 }`
+- `area` (`0.15`): `areaHa_i / max(areaHa)` (`0` if all zero)
+- `fairness` (`0.15`): `1 - previousFulfilment_i`
+
+On seed data (`available = 100,000 L`, `floors = 83,000 L`), the engine outputs:
+`A: 19,128 L`, `B: 28,832 L`, `C: 12,230 L`, `D: 15,977 L`, `E: 23,833 L` — **sum = 100,000 L exactly**, with **0 entitlement violations** and **0 villages below minimum**.
+
+> *Fairness metrics are indicators, not a complete measure of social fairness. Weights are demo defaults, configurable by the community.*
+
+---
+
+## AWS Architecture
+
+```mermaid
+flowchart LR
+    U[User / Judge Browser] --> A["AWS Amplify Hosting<br/>(Next.js App Router, frontend/)"]
+    A -->|"HTTPS JSON API<br/>(NEXT_PUBLIC_API_BASE_URL)"| G["Amazon API Gateway<br/>HTTP API (CORS + Throttling)"]
+    G --> L["AWS Lambda (Node.js 20)<br/>Pure Engine + Zod Validation"]
+    L -->|"Least-Privilege IAM"| D1[("DynamoDB: reservoirs")]
+    L -->|"Least-Privilege IAM"| D2[("DynamoDB: villages")]
+    L -->|"Least-Privilege IAM"| D3[("DynamoDB: requests")]
+    L -->|"Least-Privilege IAM"| D4[("DynamoDB: runs")]
+    L --> CW["Amazon CloudWatch Logs<br/>Structured run audit lines"]
+```
+
+- **AWS Amplify Hosting (`amplify.yml`):** Builds and serves `frontend/` as a Next.js monorepo (`appRoot: frontend`).
+- **Amazon API Gateway HTTP API:** Exposes `/health`, `/state`, `/seed`, `/reset`, `/requests/{villageId}`, `/allocate`, `/compare`, `/runs`, `/runs/{runId}`, `/runs/{runId}/approve` with CORS and route throttling (`rate: 10/s`, `burst: 25`).
+- **AWS Lambda (Node.js 20):** Runs the bundled allocation engine (`dist/lambda/index.js`) and Zod validation; never trusts client-computed numbers.
+- **Amazon DynamoDB (`PAY_PER_REQUEST`):** Four encrypted on-demand tables with zero provisioned capacity.
+- **Amazon CloudWatch Logs:** Captures structured JSON audit lines for every allocation run (`14-day` retention).
+
+---
+
+## Repository Structure
+
+Two strictly independent projects — `frontend/` and `backend/` do **not** import code from each other and communicate solely over HTTP.
+
+```text
+/
+├── frontend/                  Next.js App Router dashboard (own package.json & tsconfig)
+│   ├── src/
+│   │   ├── app/               5 pages: /, /requests, /allocate, /compare, /history
+│   │   ├── components/        AppShell (sidebar/header/footer) & StatusViews
+│   │   └── lib/               HTTP API client (15s timeout), types, formatting helpers
+│   ├── .env.example
+│   └── package.json
+├── backend/                   Independent Node + TypeScript project
+│   ├── src/
+│   │   ├── engine/            PURE allocation engine (zero AWS/framework imports)
+│   │   ├── handlers/          Lambda router + thin API service core (Zod + CloudWatch logs)
+│   │   ├── db/                DynamoDB + in-memory repository layer & seed/reset logic
+│   │   ├── schemas/           Zod validation schemas
+│   │   └── dev-server.ts      Local HTTP wrapper around the Lambda handlers
+│   ├── tests/                 Vitest tests (17 engine tests + 7 handler tests)
+│   ├── infra/                 AWS SAM template.yaml + samconfig.toml.example
+│   ├── .env.example
+│   └── package.json
+├── amplify.yml                Amplify Hosting monorepo build config (appRoot: frontend)
+├── package.json               Convenience scripts for root workflows
+├── DEMO.md                    Under-3-minute hackathon demo script
+└── README.md
+```
+
+## Tech Stack
+
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Recharts, Lucide React.
+- **Backend:** Node.js 20+, TypeScript, Zod, AWS SDK v3 (`@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`), esbuild.
+- **Testing:** Vitest (unit tests + 1,000-case deterministic fuzz/property test + API handler tests).
+- **Infrastructure:** AWS SAM (`template.yaml`), AWS Amplify Hosting (`amplify.yml`), Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon CloudWatch.
+
+## Live URL & Demo Video
+
+- **Live App (Amplify Hosting):** `https://<your-amplify-domain>.amplifyapp.com` *(placeholder — deploy via instructions below)*
+- **Deployed Backend API (API Gateway):** `https://<api-id>.execute-api.<region>.amazonaws.com` *(placeholder)*
+- **Demo Video:** `<add link here>` *(placeholder)*
+
+> **Note:** AWS CLI and SAM CLI were not installed in the build environment where this repository was created. All code, Lambda bundle (`dist/lambda/index.js`), SAM template (`backend/infra/template.yaml`), and `amplify.yml` are built and verified locally, ready to deploy with the commands below.
+
+---
+
+## Setup & Running Independently
+
+### Backend (local dev server — zero AWS account required)
+
+```bash
+cd backend
+cp .env.example .env      # defaults to STORAGE_MODE=memory
+npm install
+npm run dev               # starts http://localhost:4000
+```
+
+### Frontend
+
+```bash
+cd frontend
+cp .env.example .env.local   # points to http://localhost:4000
+npm install
+npm run dev                  # starts http://localhost:3000
+```
+
+### Root convenience scripts
+
+```bash
+npm run dev:backend
+npm run dev:frontend
+npm run test:backend
+npm run build:backend
+npm run build:frontend
+```
+
+## Environment Variables
+
+### `backend/.env.example`
+| Variable | Default | Description |
+| --- | --- | --- |
+| `STORAGE_MODE` | `memory` | `memory` for local dev, `dynamodb` in AWS |
+| `RESERVOIRS_TABLE` | `iceledger-reservoirs` | DynamoDB table for reservoirs |
+| `VILLAGES_TABLE` | `iceledger-villages` | DynamoDB table for villages |
+| `REQUESTS_TABLE` | `iceledger-requests` | DynamoDB table for requests |
+| `RUNS_TABLE` | `iceledger-runs` | DynamoDB table for saved runs |
+| `DYNAMODB_ENDPOINT` | *(empty)* | Optional DynamoDB Local endpoint |
+| `AWS_REGION` | `ap-south-1` | AWS region |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS allowlist |
+| `PORT` | `4000` | Port for `dev-server.ts` |
+
+### `frontend/.env.example`
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:4000` | Base URL of backend API (no trailing slash) |
+
+## Seed Data
+
+Reservoir: **"Ladakh Community Ice Reservoir – Demo"** — `100,000 L` available (`isSimulated: true`).
+
+| Village | Crop | Stage | Area (ha) | Urgency | Request (L) | Min (L) | Entitlement (L) | Prior % |
+| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: |
+| A | Barley | Flowering | 12 | High | 35,000 | 15,000 | 0 | 70% |
+| B | Vegetables | Vegetative | 18 | High | 40,000 | 20,000 | 24,000 | 60% |
+| C | Barley | Vegetative | 9 | Medium | 25,000 | 10,000 | 0 | 80% |
+| D | Peas | Flowering | 7 | Critical | 30,000 | 12,000 | 0 | 50% |
+| E | Vegetables | Establishment | 10 | Medium | 30,000 | 10,000 | 22,000 | 55% |
+| **Total** | | | **56** | | **160,000** | **67,000** | **46,000** | |
+
+One saved run of each policy (`fcfs`, `equal`, `iceledger`) is pre-seeded on startup and on `POST /seed` so **History** and **Compare** are never empty.
+
+## Running Tests
+
+```bash
+cd backend
+npm test
+```
+
+Runs 24 Vitest tests:
+- 17 allocation engine tests (supply `>`, `<`, `=` demand; zero-demand village; all-zero demand; critical urgency; equal-priority tie-break; shortage mode; unsatisfiable entitlements; `entitlement > request` warning; `entitlementsAreHard=false`; validation rejections; determinism across input permutations; largest-remainder rounding; exact seed expectations; **1,000-input fuzz test**).
+- 7 API handler tests covering `/health`, `/state`, `PUT /requests/:id`, `/allocate`, `/runs/:id/approve`, `/compare`, `/seed`, invalid JSON, and 404 handling.
+
+## Deploying to AWS
+
+1. **Deploy Backend (SAM):**
+   ```bash
+   cd backend
+   npm run build:lambda
+   cp infra/samconfig.toml.example infra/samconfig.toml   # set AllowedOrigins to your Amplify URL
+   sam deploy --template-file infra/template.yaml --config-file infra/samconfig.toml
+   ```
+   Copy the `ApiUrl` output.
+2. **Deploy Frontend (AWS Amplify Hosting):**
+   - Connect the GitHub repository in AWS Amplify Hosting.
+   - Amplify automatically detects `amplify.yml` (`appRoot: frontend`).
+   - Add environment variable `NEXT_PUBLIC_API_BASE_URL` = the `ApiUrl` from step 1.
+   - Trigger a build and update `AllowedOrigins` on the backend stack to match your Amplify domain.
+3. **Verify AWS Evidence:**
+   - Open `<Amplify URL>` and check the footer API badge (`Healthy (dynamodb)`).
+   - Run an allocation on `/allocate` and inspect the structured JSON log line in CloudWatch Logs (`/aws/lambda/iceledger-api-prod`).
+   - Check the saved run item in DynamoDB (`iceledger-runs-prod`).
+
+## Limitations
+
+- All data is **synthetic** (`isSimulated: true`); not validated against real Ladakh village water law or flow records.
+- Priority weights are **demo defaults**; in real deployment, community assemblies would negotiate weights.
+- No authentication/user accounts (intentionally excluded for single-reservoir hackathon scope).
+- Fairness metrics (`minFulfilmentRatio`, `fulfilmentStdDev`, violation counts) are quantitative indicators, not a complete measure of social equity.
+
+## Future Scope
+
+- **Season Plan:** Time-phased weekly release schedule (e.g., `[8k, 10k, 14k, 16k, 16k, 14k, 12k, 10k]` = `100,000 L`) carrying unmet demand and cumulative fairness forward week by week.
+- **Amazon Bedrock Rule Parser (with strict Zod validation):** Optional human-confirmed translation of plain-English community rules into structured constraint JSON (AI only translates rules — never allocates water).
+- **EventBridge Scheduling:** Automated weekly season advance once field schedules are adopted.
+- **Multi-reservoir & Sensor Ingestion:** Optional integration when communities deploy physical flow meters.
+
+## AI Tools Used Disclosure
+
+This project was built with AI coding assistance (Google Antigravity) for architecture scaffolding, TypeScript implementation, test authoring, and documentation. All allocation math is strictly deterministic TypeScript verified by automated tests — no LLM is called during water allocation or explanation generation.
