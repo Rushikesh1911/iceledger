@@ -106,7 +106,7 @@ On seed data (`available = 100,000 L`, `floors = 83,000 L`), the engine outputs:
 
 ```mermaid
 flowchart LR
-    U[User / Judge Browser] --> A["AWS Amplify Hosting<br/>(Next.js App Router, frontend/)"]
+    U[User / Judge Browser] --> A["AWS Amplify Gen 3 Hosting<br/>(Next.js App Router, frontend/)"]
     A -->|"HTTPS JSON API<br/>(NEXT_PUBLIC_API_BASE_URL)"| G["Amazon API Gateway<br/>HTTP API (CORS + Throttling)"]
     G --> L["AWS Lambda (Node.js 20)<br/>Pure Engine + Zod Validation"]
     L -->|"Least-Privilege IAM"| D1[("DynamoDB: reservoirs")]
@@ -116,7 +116,7 @@ flowchart LR
     L --> CW["Amazon CloudWatch Logs<br/>Structured run audit lines"]
 ```
 
-- **AWS Amplify Hosting (`amplify.yml`):** Builds and serves `frontend/` as a Next.js monorepo (`appRoot: frontend`).
+- **AWS Amplify Gen 3 Hosting:** Builds and serves `frontend/` via `@aws-amplifygen3/adapter-nextjs` (output directory `.amplify`) at `https://iceledger.amplify.app`. (`amplify.yml` is also kept for classic Amplify Hosting compatibility.)
 - **Amazon API Gateway HTTP API:** Exposes `/health`, `/state`, `/seed`, `/reset`, `/requests/{villageId}`, `/allocate`, `/compare`, `/runs`, `/runs/{runId}`, `/runs/{runId}/approve` with CORS and route throttling (`rate: 10/s`, `burst: 25`).
 - **AWS Lambda (Node.js 20):** Runs the bundled allocation engine (`dist/lambda/index.js`) and Zod validation; never trusts client-computed numbers.
 - **Amazon DynamoDB (`PAY_PER_REQUEST`):** Four encrypted on-demand tables with zero provisioned capacity.
@@ -159,15 +159,18 @@ Two strictly independent projects — `frontend/` and `backend/` do **not** impo
 - **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Recharts, Lucide React.
 - **Backend:** Node.js 20+, TypeScript, Zod, AWS SDK v3 (`@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`), esbuild.
 - **Testing:** Vitest (unit tests + 1,000-case deterministic fuzz/property test + API handler tests).
-- **Infrastructure:** AWS SAM (`template.yaml`), AWS Amplify Hosting (`amplify.yml`), Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon CloudWatch.
+- **Infrastructure:** AWS SAM (`template.yaml`), AWS Amplify Gen 3 Hosting, Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon CloudWatch.
 
 ## Live URL & Demo Video
 
-- **Live App (Amplify Hosting):** `https://<your-amplify-domain>.amplifyapp.com` *(placeholder — deploy via instructions below)*
-- **Deployed Backend API (API Gateway):** `https://<api-id>.execute-api.<region>.amazonaws.com` *(placeholder)*
+- **Live App (AWS Amplify Gen 3):** https://iceledger.amplify.app
+- **Deployed Backend API (API Gateway, `ap-south-1`):** https://c18nz2b8m0.execute-api.ap-south-1.amazonaws.com
+- **API Health Check:** https://c18nz2b8m0.execute-api.ap-south-1.amazonaws.com/health
 - **Demo Video:** `<add link here>` *(placeholder)*
 
-> **Note:** AWS CLI and SAM CLI were not installed in the build environment where this repository was created. All code, Lambda bundle (`dist/lambda/index.js`), SAM template (`backend/infra/template.yaml`), and `amplify.yml` are built and verified locally, ready to deploy with the commands below.
+## Screenshots
+
+*(Add screenshots of Overview, Compare with what-if slider, and History before final submission.)*
 
 ---
 
@@ -257,15 +260,19 @@ Runs 24 Vitest tests:
    sam deploy --template-file infra/template.yaml --config-file infra/samconfig.toml
    ```
    Copy the `ApiUrl` output.
-2. **Deploy Frontend (AWS Amplify Hosting):**
-   - Connect the GitHub repository in AWS Amplify Hosting.
-   - Amplify automatically detects `amplify.yml` (`appRoot: frontend`).
-   - Add environment variable `NEXT_PUBLIC_API_BASE_URL` = the `ApiUrl` from step 1.
-   - Trigger a build and update `AllowedOrigins` on the backend stack to match your Amplify domain.
+2. **Deploy Frontend (AWS Amplify Gen 3):**
+   - Connect the GitHub repository (`main` branch) in **AWS Amplify Gen 3** (`ap-south-1`).
+   - Set **Build configuration**:
+     - Root directory: `frontend`
+     - Install command: `npm ci`
+     - Build command: `npx @aws-amplifygen3/adapter-nextjs`
+     - Output directory: `.amplify`
+   - Add environment variable `NEXT_PUBLIC_API_BASE_URL` = the `ApiUrl` from step 1 (no trailing slash).
+   - After deploy, add your Amplify domain (`https://iceledger.amplify.app`) to `AllowedOrigins` in `backend/infra/samconfig.toml` (comma-separated, no spaces) and re-run `sam deploy`.
 3. **Verify AWS Evidence:**
-   - Open `<Amplify URL>` and check the footer API badge (`Healthy (dynamodb)`).
+   - Open https://iceledger.amplify.app and confirm the footer API badge shows `Healthy (dynamodb)`.
    - Run an allocation on `/allocate` and inspect the structured JSON log line in CloudWatch Logs (`/aws/lambda/iceledger-api-prod`).
-   - Check the saved run item in DynamoDB (`iceledger-runs-prod`).
+   - Check saved run items in DynamoDB (`iceledger-runs-prod`).
 
 ## Limitations
 
