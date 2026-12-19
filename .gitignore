@@ -12,6 +12,13 @@ frontend/next-env.d.ts
 backend/dist/
 backend/.aws-sam/
 .aws-sam/
+backend/infra/samconfig.toml
+
+# Local CLI installers (never commit)
+/aws/
+/awscliv2.zip
+/sam-installation/
+/sam.zip
 
 # Environment files (keep .env.example)
 .env

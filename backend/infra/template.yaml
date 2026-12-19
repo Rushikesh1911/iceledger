@@ -42,9 +42,7 @@ Resources:
         ThrottlingBurstLimit: 25
         ThrottlingRateLimit: 10
       CorsConfiguration:
-        AllowOrigins:
-          - http://localhost:3000
-          - !Ref AllowedOrigins
+        AllowOrigins: !Split [",", !Ref AllowedOrigins]
         AllowHeaders:
           - content-type
           - authorization
