@@ -1,50 +1,44 @@
-# IceLedger — Hackathon Demo Script (Under 3 Minutes)
+# IceLedger — Demo Video Walkthrough
 
-**Goal:** Show judges a working, honest, deterministic water-allocation tool with clear AWS architecture and zero hype.
+**Demo Video:** https://youtu.be/Kjjhf1KjDag
 
-**Before recording:**
-- Open the app on **Overview** (`/`).
-- Confirm the `SIMULATED DEMO DATA` badge is visible in the top bar and the footer API indicator says `Healthy`.
-- Reset to exact seed data (`Requests` → `Reset demo data`) so every number matches the script.
+**Total Duration:** 2 minutes 56 seconds
 
----
+## Demo Timeline
 
-### 0:00 – 0:20 · Problem
-> "In Ladakh, Ice Stupas freeze winter water so villages can irrigate crops in spring. When meltwater falls short of demand, someone has to decide who gets water — and why. IceLedger is a decision-support tool built on AWS that runs three policies on the same shortage and explains every single drop."
+| Timestamp | Duration | Section | What is demonstrated |
+|---|---:|---|---|
+| 00:00 – 00:22 | 22 sec | Introduction | IceLedger introduction, problem statement, and the concept of transparent water allocation. |
+| 00:22 – 00:40 | 18 sec | Overview Dashboard | Water availability, village demand, shortage indicators, and the main dashboard. |
+| 00:40 – 01:02 | 22 sec | Interactive Map | Ladakh map visualization showing village allocations under FCFS, Equal Share, and IceLedger policies. |
+| 01:02 – 01:39 | 37 sec | Policy Comparison | Side-by-side comparison of all three policies, allocation outcomes, fairness metrics, and water-budget controls. |
+| 01:39 – 02:02 | 23 sec | Allocation | IceLedger's two-stage allocation process, guaranteed floors, priority-weighted distribution, and explanations. |
+| 02:02 – 02:26 | 24 sec | Seasonal Plan | Eight-week water-release simulation, cumulative allocations, and week-by-week replanning. |
+| 02:26 – 02:31 | 5 sec | History | Saved allocation runs, audit records, and approval status. |
+| 02:31 – 02:39 | 8 sec | AWS CloudWatch | Structured allocation logs and backend execution monitoring. |
+| 02:39 – 02:47 | 8 sec | Amazon DynamoDB | Persistent storage for reservoirs, villages, requests, and allocation history. |
+| 02:47 – 02:56 | 9 sec | AWS Amplify | Frontend hosting and deployed application infrastructure. |
 
-### 0:20 – 0:40 · Overview Dashboard (`/` )
-- Point to the KPI cards: **100,000 L available**, **160,000 L requested**, **60,000 L shortage**.
-- Point to the amber **SHORTAGE** banner and the **SIMULATED DEMO DATA** badge.
-> "First, notice we're completely honest: all data is synthetic demo data, and IceLedger doesn't create water or use IoT sensors. Right here we see a 60,000-litre shortfall across five villages."
+## Key Highlights
 
-### 0:40 – 1:00 · First-Come-First-Served (`/allocate` → FCFS)
-- Select **First-Come-First-Served** and run (or open the pre-seeded FCFS run in History).
-- Highlight Village D (**Critical urgency, Flowering peas**) = **0 L** and Village E (**22,000 L entitlement**) = **0 L**.
-> "Under First-Come-First-Served, villages A, B, and C drain all 100,000 litres. Village D — our most critical crop — and Village E — with a historical entitlement — get literally zero."
+### Application
+- Three allocation policies operating on identical inputs.
+- Deterministic, constraint-aware water distribution.
+- Interactive village allocation map.
+- Explainable allocation decisions.
+- Eight-week seasonal planning simulation.
+- Persistent allocation history and approval workflow.
 
-### 1:00 – 1:20 · Equal Share (`/compare` → Equal column)
-- Switch to **Compare** and point to the **Equal Share** bar/column (`20,000 L` each).
-- Highlight the red violation cells: **B (24k entitlement) gets 20k**, **E (22k entitlement) gets 20k**.
-> "Equal sharing gives everyone 20,000 litres, which looks neat — until you see it violates both Village B's and Village E's historical entitlements."
+### AWS Infrastructure
+- **AWS Amplify Gen 3:** Frontend hosting.
+- **Amazon API Gateway:** Backend HTTP API.
+- **AWS Lambda:** Server-side allocation engine.
+- **Amazon DynamoDB:** Persistent application data.
+- **Amazon CloudWatch:** Backend logs and audit visibility.
+- **AWS IAM:** Controlled service permissions.
 
-### 1:20 – 1:50 · IceLedger Two-Stage Policy (`/allocate` → IceLedger)
-- Point to **"How IceLedger decides"** panel (Stage 1 floors: `83,000 L`, Stage 2 priority-weighted extra: `17,000 L`).
-- Read one village's deterministic explanation out loud (e.g., **Village D** or **Village B**).
-> "IceLedger secures every hard floor first — 83,000 litres total — then splits the remaining 17,000 litres by priority score using exact largest-remainder rounding. Zero litres created, zero lost, zero entitlement violations. And every explanation is built deterministically from computed numbers — AI never decides who gets water."
+## Core Design Principle
 
-### 1:50 – 2:20 · Compare Page + What-If Slider (`/compare`)
-- Drag the **What-If Available Water** slider from `100,000 L` down to **`75,000 L`**.
-- Point to the red **SHORTAGE MODE ACTIVE** banner (`floors 83,000 L > supply 75,000 L`).
-- Toggle **Hard Entitlements** off and back on to show policy transparency.
-> "When supply drops below the sum of hard floors, IceLedger never silently breaks a rule — it enters Shortage Mode, scales proportionally, and flags every shortfall. Communities can also toggle whether entitlements are hard floors or soft priority weights."
+AI does not decide who gets water. The deterministic TypeScript allocation engine calculates every allocation, while AWS provides the infrastructure to execute, persist, and monitor those decisions.
 
-### 2:20 – 2:45 · AWS Evidence
-- Show the **footer API status** (`Healthy`), **History** page with saved runs & JSON inputs snapshot.
-- In AWS Console (after deploy), briefly show:
-  1. **Amplify Hosting** public URL.
-  2. **CloudWatch Logs** line from `/aws/lambda/iceledger-api-prod`:
-     `{"level":"INFO","event":"allocation_run","runId":"...","policy":"iceledger","totals":{...}}`
-  3. **DynamoDB** table `iceledger-runs-prod` showing persisted run items.
-
-### 2:45 – 2:55 · Closing Line
-> "IceLedger does not create more water. It helps communities make better, more transparent decisions about the water they already have."
+**IceLedger — Every drop accounted for. Every allocation explained.**
