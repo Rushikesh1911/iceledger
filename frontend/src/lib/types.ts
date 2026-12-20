@@ -203,3 +203,76 @@ export interface CompareResponse {
   timestamp: string;
   isSimulated: boolean;
 }
+
+export interface SeasonWeekResult {
+  weekIndex: number;
+  weekNumber: number;
+  weekLabel: string;
+  plannedTranche: number;
+  effectiveTranche: number;
+  isOverridden: boolean;
+  shortageMode: boolean;
+  totalAllocated: number;
+  totalUnallocated: number;
+  allocations: Record<string, number>;
+  cumulative: Record<string, number>;
+  cumulativePercent: Record<string, number>;
+  violations: PolicyViolation[];
+  warnings: AllocationWarning[];
+}
+
+export interface SeasonVillageSummary {
+  villageId: string;
+  villageName: string;
+  crop: string;
+  urgency: UrgencyLevel;
+  cropStage: CropStage;
+  requested: number;
+  minimum: number;
+  entitlement: number;
+  effectiveEntitlement: number;
+  originalFloor: number;
+  cumulativeAllocated: number;
+  unmet: number;
+  percentFulfilled: number;
+  entitlementMet: boolean;
+  belowMinimum: boolean;
+  floorMet: boolean;
+}
+
+export interface SeasonPlanResult {
+  policy: PolicyType;
+  reservoirId: string;
+  entitlementsAreHard: boolean;
+  isSimulatedMeltCurve: true;
+  meltCurveNote: string;
+  replannedFromWeek: number | null;
+  appliedOverrides: Record<number, number>;
+  weeks: SeasonWeekResult[];
+  perVillage: SeasonVillageSummary[];
+  violations: PolicyViolation[];
+  metrics: {
+    floorsMet: number;
+    totalVillages: number;
+    starvedCount: number;
+    entitlementViolationsCount: number;
+    belowMinimumCount: number;
+  };
+  totals: {
+    totalTranches: number;
+    totalPlannedTranches: number;
+    totalRequested: number;
+    totalAllocated: number;
+    totalUnmet: number;
+    unallocatedWater: number;
+    totalOriginalFloors: number;
+  };
+}
+
+export interface SeasonResponse {
+  ok: boolean;
+  plan: SeasonPlanResult;
+  fcfsComparison: SeasonPlanResult | null;
+  iceledgerComparison: SeasonPlanResult | null;
+  isSimulated: boolean;
+}

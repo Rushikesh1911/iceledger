@@ -122,6 +122,12 @@ Resources:
             ApiId: !Ref IceLedgerHttpApi
             Path: /compare
             Method: POST
+        PostSeason:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref IceLedgerHttpApi
+            Path: /season
+            Method: POST
         GetRuns:
           Type: HttpApi
           Properties:

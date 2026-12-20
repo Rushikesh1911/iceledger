@@ -1,4 +1,13 @@
 export { allocate, comparePolicies } from './policies.js';
+export {
+  planSeason,
+  DEFAULT_SEASON_TRANCHES,
+  type SeasonEndMetrics,
+  type SeasonPlanInput,
+  type SeasonPlanResult,
+  type SeasonVillageSummary,
+  type SeasonWeekResult,
+} from './season.js';
 export { distributeWithCaps } from './rounding.js';
 export { computePriorityScores } from './scoring.js';
 export { validateAllocationInput } from './validation.js';

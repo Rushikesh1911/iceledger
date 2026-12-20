@@ -4,6 +4,7 @@ import type {
   CropStage,
   HealthResponse,
   PolicyType,
+  SeasonResponse,
   StateResponse,
   UrgencyLevel,
   WaterRequestRecord,
@@ -160,6 +161,18 @@ export const iceLedgerApi = {
     return apiFetch('/runs/clear-demo', {
       method: 'POST',
       body: JSON.stringify({}),
+    });
+  },
+
+  planSeason(payload: {
+    policy: PolicyType;
+    tranches?: number[];
+    weekOverrides?: Record<string, number>;
+    config?: { entitlementsAreHard?: boolean };
+  }): Promise<SeasonResponse> {
+    return apiFetch<SeasonResponse>('/season', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };

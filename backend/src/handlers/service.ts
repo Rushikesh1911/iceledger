@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
   allocate,
   comparePolicies,
+  DEFAULT_SEASON_TRANCHES,
+  planSeason,
   type AllocationResult,
 } from '../engine/index.js';
 import { requestsToVillageInputs, SEED_RESERVOIR_ID } from '../db/seed.js';
@@ -11,6 +13,7 @@ import {
   approveRunSchema,
   compareBodySchema,
   runAllocationBodySchema,
+  seasonBodySchema,
   updateRequestSchema,
 } from '../schemas/api.js';
 
@@ -481,6 +484,101 @@ export async function handleApiRequest(params: {
         persisted: parsed.data.persist,
         persistedRunIds,
         timestamp: now,
+        isSimulated: true,
+      },
+    };
+  }
+
+  // POST /season (time-phased weekly release plan)
+  if (method === 'POST' && path === '/season') {
+    const parsedJson = parseJsonBody(params.rawBody);
+    if (!parsedJson.ok) return parsedJson.res;
+
+    const parsed = seasonBodySchema.safeParse(parsedJson.value);
+    if (!parsed.success) {
+      return {
+        statusCode: 400,
+        body: {
+          ok: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: parsed.error.issues[0]?.message ?? 'Invalid season plan payload',
+            issues: parsed.error.issues,
+          },
+        },
+      };
+    }
+
+    const [reservoir, requests] = await Promise.all([
+      repo.getReservoir(SEED_RESERVOIR_ID),
+      repo.listRequests(SEED_RESERVOIR_ID),
+    ]);
+    if (!reservoir) {
+      return {
+        statusCode: 404,
+        body: { ok: false, error: { code: 'NOT_FOUND', message: 'Reservoir not found.' } },
+      };
+    }
+
+    const villages = requestsToVillageInputs(requests);
+    const weeklyTranches = parsed.data.tranches ?? [...DEFAULT_SEASON_TRANCHES];
+    const weekOverrides: Record<number, number> = {};
+    if (parsed.data.weekOverrides) {
+      for (const [k, v] of Object.entries(parsed.data.weekOverrides)) {
+        weekOverrides[Number(k)] = v;
+      }
+    }
+
+    const planOut = planSeason({
+      reservoirId: reservoir.id,
+      policy: parsed.data.policy,
+      weeklyTranches,
+      villages,
+      config: parsed.data.config,
+      weekOverrides,
+    });
+    if (!planOut.ok) {
+      return { statusCode: 400, body: { ok: false, error: planOut.error } };
+    }
+
+    // Also compute FCFS & IceLedger mini side-by-side server-side (zero math in frontend)
+    const fcfsOut = planSeason({
+      reservoirId: reservoir.id,
+      policy: 'fcfs',
+      weeklyTranches,
+      villages,
+      config: parsed.data.config,
+      weekOverrides,
+    });
+    const iceOut = planSeason({
+      reservoirId: reservoir.id,
+      policy: 'iceledger',
+      weeklyTranches,
+      villages,
+      config: parsed.data.config,
+      weekOverrides,
+    });
+
+    console.log(
+      JSON.stringify({
+        level: 'INFO',
+        event: 'season_plan_run',
+        policy: parsed.data.policy,
+        weeks: weeklyTranches.length,
+        totalTranches: planOut.value.totals.totalTranches,
+        totalAllocated: planOut.value.totals.totalAllocated,
+        replannedFromWeek: planOut.value.replannedFromWeek,
+        timestamp: new Date().toISOString(),
+      })
+    );
+
+    return {
+      statusCode: 200,
+      body: {
+        ok: true,
+        plan: planOut.value,
+        fcfsComparison: fcfsOut.ok ? fcfsOut.value : null,
+        iceledgerComparison: iceOut.ok ? iceOut.value : null,
         isSimulated: true,
       },
     };

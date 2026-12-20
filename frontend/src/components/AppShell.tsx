@@ -10,6 +10,7 @@ import {
   GitCompareArrows,
   History,
   Droplets,
+  CalendarRange,
   Menu,
   X,
   ShieldCheck,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: '/requests', label: 'Requests', icon: ClipboardList },
   { href: '/allocate', label: 'Allocate', icon: SlidersHorizontal },
   { href: '/compare', label: 'Compare', icon: GitCompareArrows, badge: 'Core' },
+  { href: '/season', label: 'Season Plan', icon: CalendarRange, badge: 'NEW' },
   { href: '/history', label: 'History', icon: History },
 ];
 

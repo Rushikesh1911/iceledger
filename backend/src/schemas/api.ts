@@ -66,6 +66,16 @@ export const approveRunSchema = z.object({
   approvedBy: z.string().trim().max(80).optional(),
 });
 
+export const seasonBodySchema = z.object({
+  policy: policySchema.default('iceledger'),
+  tranches: z.array(z.number().int().min(0).max(10_000_000)).min(1).max(26).optional(),
+  weekOverrides: z
+    .record(z.string().regex(/^\d+$/), z.number().int().min(0).max(10_000_000))
+    .optional(),
+  config: allocationConfigSchema.optional(),
+});
+
 export type UpdateRequestPayload = z.infer<typeof updateRequestSchema>;
 export type RunAllocationBody = z.infer<typeof runAllocationBodySchema>;
 export type CompareBody = z.infer<typeof compareBodySchema>;
+export type SeasonBody = z.infer<typeof seasonBodySchema>;
