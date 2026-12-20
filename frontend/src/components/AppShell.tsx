@@ -11,6 +11,7 @@ import {
   History,
   Droplets,
   CalendarRange,
+  MapPin,
   Menu,
   X,
   ShieldCheck,
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { href: '/allocate', label: 'Allocate', icon: SlidersHorizontal },
   { href: '/compare', label: 'Compare', icon: GitCompareArrows, badge: 'Core' },
   { href: '/season', label: 'Season Plan', icon: CalendarRange, badge: 'NEW' },
+  { href: '/map', label: 'Map', icon: MapPin, badge: 'LIVE' },
   { href: '/history', label: 'History', icon: History },
 ];
 

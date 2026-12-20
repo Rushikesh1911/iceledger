@@ -276,3 +276,49 @@ export interface SeasonResponse {
   iceledgerComparison: SeasonPlanResult | null;
   isSimulated: boolean;
 }
+
+export interface LehCurrentWeather {
+  temperatureC: number;
+  humidityPct: number;
+  windKmh: number;
+  observedAt: string;
+  phase: 'FREEZING' | 'ACTIVE_THAW';
+  phaseLabel: string;
+  elevationM: number;
+  next7DaysMinC: number;
+  next7DaysMaxC: number;
+  freezeDaysNext7: number;
+  thawDaysNext7: number;
+}
+
+export interface WeatherCurveWeek {
+  weekIndex: number;
+  weekNumber: number;
+  startDate: string;
+  endDate: string;
+  avgMaxTempC: number;
+  avgMeanTempC: number;
+  daytimePdd: number;
+  trancheLitres: number;
+  sharePct: number;
+}
+
+export interface LehWeatherResponse {
+  ok: true;
+  location: string;
+  coordinates: { lat: number; lon: number };
+  year: number;
+  source: 'open-meteo-live' | 'fallback-snapshot';
+  sourceNote: string;
+  current: LehCurrentWeather;
+  curve: {
+    startDate: string;
+    endDate: string;
+    totalBudgetLitres: number;
+    totalPdd: number;
+    method: string;
+    disclaimer: string;
+    weeks: WeatherCurveWeek[];
+  };
+  fetchedAt: string;
+}

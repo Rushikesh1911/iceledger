@@ -9,6 +9,7 @@ import {
 import { requestsToVillageInputs, SEED_RESERVOIR_ID } from '../db/seed.js';
 import { type IceLedgerRepository } from '../db/store.js';
 import { resultToRunRecord, type AllocationRunRecord } from '../db/types.js';
+import { getLehWeatherAndCurve } from './weather.js';
 import {
   approveRunSchema,
   compareBodySchema,
@@ -181,6 +182,22 @@ export async function handleApiRequest(params: {
   }
 
   await repo.ensureSeeded();
+
+  // GET /weather (or /weather?year=2025)
+  const weatherMatch = path.match(/^\/weather(?:\/(\d{4}))?$/);
+  if (method === 'GET' && weatherMatch) {
+    const rawYear = weatherMatch[1] ? Number(weatherMatch[1]) : 2025;
+    const reservoir = await repo.getReservoir(SEED_RESERVOIR_ID);
+    const budget = reservoir?.availableWater ?? 100_000;
+    const payload = await getLehWeatherAndCurve({
+      year: rawYear,
+      totalBudgetLitres: budget,
+    });
+    return {
+      statusCode: 200,
+      body: payload as unknown as Record<string, unknown>,
+    };
+  }
 
   // GET /state
   if (method === 'GET' && path === '/state') {

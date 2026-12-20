@@ -3,6 +3,7 @@ import type {
   CompareResponse,
   CropStage,
   HealthResponse,
+  LehWeatherResponse,
   PolicyType,
   SeasonResponse,
   StateResponse,
@@ -174,5 +175,9 @@ export const iceLedgerApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  getWeather(year: 2024 | 2025 | 2026 = 2025): Promise<LehWeatherResponse> {
+    return apiFetch<LehWeatherResponse>(`/weather/${year}`);
   },
 };

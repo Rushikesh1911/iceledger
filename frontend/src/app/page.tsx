@@ -11,6 +11,8 @@ import {
   TrendingDown,
   CheckCircle2,
   ClipboardList,
+  Snowflake,
+  MapPin,
 } from 'lucide-react';
 import {
   Bar,
@@ -25,7 +27,7 @@ import {
 } from 'recharts';
 import { iceLedgerApi } from '@/lib/api';
 import { formatLitres, formatNumber, formatPercent, formatTimestamp } from '@/lib/format';
-import type { StateResponse } from '@/lib/types';
+import type { LehWeatherResponse, StateResponse } from '@/lib/types';
 import {
   ErrorBanner,
   InfoHint,
@@ -37,6 +39,7 @@ import {
 
 export default function OverviewPage() {
   const [data, setData] = useState<StateResponse | null>(null);
+  const [weather, setWeather] = useState<LehWeatherResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,8 +47,12 @@ export default function OverviewPage() {
     setLoading(true);
     setError(null);
     try {
-      const state = await iceLedgerApi.getState();
+      const [state, wx] = await Promise.all([
+        iceLedgerApi.getState(),
+        iceLedgerApi.getWeather(2025).catch(() => null),
+      ]);
       setData(state);
+      setWeather(wx);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load reservoir state.');
     } finally {
@@ -151,6 +158,56 @@ export default function OverviewPage() {
             <strong>Supply meets demand:</strong> {formatLitres(available)} available covers{' '}
             {formatLitres(totalRequested)} requested across all {requests.length} villages.
           </p>
+        </div>
+      )}
+
+      {/* Live Leh Weather Context Banner (Real Open-Meteo data via Lambda) */}
+      {weather && (
+        <div className="rounded-xl border border-[#2D9CDB]/30 bg-gradient-to-r from-[#102A43] to-[#163A5F] text-white p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-lg bg-[#2D9CDB]/25 border border-[#BDEBFA]/30 flex items-center justify-center shrink-0">
+              <Snowflake className="w-5 h-5 text-[#BDEBFA]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#BDEBFA]/20 text-[#BDEBFA] border border-[#BDEBFA]/30">
+                  {weather.source === 'open-meteo-live' ? 'Live Weather · Open-Meteo' : 'Cached Weather'}
+                </span>
+                <span className="text-xs text-slate-300">{weather.location} · {weather.current.elevationM} m</span>
+              </div>
+              <div className="flex items-baseline gap-3 mt-1 flex-wrap">
+                <span className="text-xl font-bold tabular-nums">
+                  {weather.current.temperatureC.toFixed(1)}°C
+                </span>
+                <span className="text-sm font-medium text-[#BDEBFA]">
+                  {weather.current.phaseLabel}
+                </span>
+                <span className="text-xs text-slate-300">
+                  Next 7d: {weather.current.next7DaysMinC}°C to {weather.current.next7DaysMaxC}°C ·{' '}
+                  {weather.current.freezeDaysNext7} freeze / {weather.current.thawDaysNext7} thaw days
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300/90 mt-1">
+                Real atmospheric context only — not an Ice Stupa flow sensor or melt-volume forecast.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <Link
+              href="/map"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/15"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#BDEBFA]" />
+              India / Ladakh Map
+            </Link>
+            <Link
+              href="/season"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2D9CDB] hover:bg-[#2D9CDB]/90 text-white text-xs font-semibold"
+            >
+              Weather Melt Curve
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       )}
 
