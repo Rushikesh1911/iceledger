@@ -49,12 +49,13 @@ Water committees need a neutral, inspectable ledger where every decision can be 
 
 ## Features
 
-- **5 Focused Pages:**
-   - **Overview:** KPI cards (available, requested, allocated, unmet), shortage alert banner, demand vs latest allocation chart, latest saved run card.
-   - **Requests:** Editable village table with validation (`minimum <= requested`), entitlement-cap warning (`entitlement > request`), and a **Reset demo data** button scoped only to the seeded demo reservoir.
-   - **Allocate:** Choose a policy, toggle hard vs soft entitlements, run and save to history, approve runs, inspect deterministic per-village explanations + top 2 contributing factor badges, and view the *"How IceLedger decides"* plain-words explainer panel.
-   - **Compare (Centrepiece):** Side-by-side grouped bar chart, fairness & constraint metrics table (with red highlights on violations), plain-language *"Why they differ"* summary computed from actual results, interactive **what-if water slider (60k–160k L)**, **Hard Entitlements toggle**, and **Save Snapshot to History**.
-   - **History:** Full audit trail of pre-seeded and saved runs, inspect exact JSON input snapshots & policy weights, approve draft runs, and compare any two saved runs side by side.
+- **6 Focused Pages:**
+   - **Overview:** KPI cards (seasonal water budget estimated, requested, allocated, unmet), shortage alert banner, demand vs latest allocation chart (with red `0 L ✕` labels), latest saved run card highlighting approved runs.
+   - **Requests:** Editable village table with validation (`minimum <= requested`), entitlement-cap warning (`entitlement > request`), and a **Reset demo data** button scoped only to the seeded demo reservoir (clears extra runs too).
+   - **Allocate:** Choose a policy, toggle hard vs soft entitlements, run and save to history, approve runs, view the **Stage 1 floor + Stage 2 extra stacked bar chart**, inspect deterministic per-village explanations + top 2 contributing factor badges, and view the *"How IceLedger decides"* plain-words explainer panel.
+   - **Compare (Centrepiece):** Top 3-card scorecard (`Starved villages`, `Entitlements broken`, `Floors met x/5`) with a server-computed verdict line, side-by-side grouped bar chart (red `0 L ✕` zero labels), reordered metrics table, plain-language *"Why they differ"* summary, interactive **seasonal water budget slider (`60k–160k L`)** with **Drought 75k / Seed 100k / Full 160k** presets, **Hard Entitlements toggle**, *"How to read this"* legend, and **Save Snapshot to History**.
+   - **Season Plan (`NEW`):** Time-phased 8-week release simulation (`[6k, 9k, 14k, 18k, 18k, 15k, 12k, 8k]` = `100,000 L`, *simulated melt curve, not a forecast*), interactive week slider + Play playback, cumulative stacked bar per village, side-by-side FCFS vs IceLedger mini view at the selected week, and **Actual melt this week (L)** re-planning via `POST /season`.
+   - **History:** Full audit trail of pre-seeded and saved runs, **Clear demo runs** button (`POST /runs/clear-demo`, keeps the 3 seeded baseline runs), inspect exact JSON input snapshots & policy weights, approve draft runs, and compare any two different saved runs side by side.
 - **Cold-start resilience:** 15-second fetch timeout, loading skeletons, retry buttons, and live `GET /health` API status in the footer.
 - **Structured CloudWatch logging:** Every allocation run logs `{ level, event: "allocation_run", runId, policy, totals, violationsCount }`.
 
@@ -117,7 +118,7 @@ flowchart LR
 ```
 
 - **AWS Amplify Gen 3 Hosting:** Builds and serves `frontend/` via `@aws-amplifygen3/adapter-nextjs` (output directory `.amplify`) at `https://iceledger.amplify.app`. (`amplify.yml` is also kept for classic Amplify Hosting compatibility.)
-- **Amazon API Gateway HTTP API:** Exposes `/health`, `/state`, `/seed`, `/reset`, `/requests/{villageId}`, `/allocate`, `/compare`, `/runs`, `/runs/{runId}`, `/runs/{runId}/approve` with CORS and route throttling (`rate: 10/s`, `burst: 25`).
+- **Amazon API Gateway HTTP API:** Exposes `/health`, `/state`, `/seed`, `/reset`, `/requests/{villageId}`, `/allocate`, `/compare`, `/season`, `/runs`, `/runs/clear-demo`, `/runs/{runId}`, `/runs/{runId}/approve` with CORS and route throttling (`rate: 10/s`, `burst: 25`).
 - **AWS Lambda (Node.js 20):** Runs the bundled allocation engine (`dist/lambda/index.js`) and Zod validation; never trusts client-computed numbers.
 - **Amazon DynamoDB (`PAY_PER_REQUEST`):** Four encrypted on-demand tables with zero provisioned capacity.
 - **Amazon CloudWatch Logs:** Captures structured JSON audit lines for every allocation run (`14-day` retention).
@@ -246,9 +247,11 @@ cd backend
 npm test
 ```
 
-Runs 24 Vitest tests:
-- 17 allocation engine tests (supply `>`, `<`, `=` demand; zero-demand village; all-zero demand; critical urgency; equal-priority tie-break; shortage mode; unsatisfiable entitlements; `entitlement > request` warning; `entitlementsAreHard=false`; validation rejections; determinism across input permutations; largest-remainder rounding; exact seed expectations; **1,000-input fuzz test**).
+Runs 35 Vitest tests:
+- 17 core allocation engine tests (unchanged: supply `>`, `<`, `=` demand; zero-demand village; all-zero demand; critical urgency; equal-priority tie-break; shortage mode; unsatisfiable entitlements; `entitlement > request` warning; `entitlementsAreHard=false`; validation rejections; determinism across input permutations; largest-remainder rounding; exact seed expectations; **1,000-input fuzz test**).
 - 7 API handler tests covering `/health`, `/state`, `PUT /requests/:id`, `/allocate`, `/runs/:id/approve`, `/compare`, `/seed`, invalid JSON, and 404 handling.
+- 4 Tier 1 tests covering `floorsMet`, `starvedCount`, `POST /compare` verdict, `POST /runs/clear-demo`, and approved run surfacing on `GET /state`.
+- 7 Season Plan tests covering `cumulative <= request`, `total <= sum(tranches)`, determinism, zero-litre weeks, season-end floors met under IceLedger, FCFS starving D & E after week 1, `weekOverrides` re-planning, and `POST /season`.
 
 ## Deploying to AWS
 
@@ -277,13 +280,12 @@ Runs 24 Vitest tests:
 ## Limitations
 
 - All data is **synthetic** (`isSimulated: true`); not validated against real Ladakh village water law or flow records.
-- Priority weights are **demo defaults**; in real deployment, community assemblies would negotiate weights.
+- Melt curve is simulated, not a forecast; weights are demo defaults.
 - No authentication/user accounts (intentionally excluded for single-reservoir hackathon scope).
-- Fairness metrics (`minFulfilmentRatio`, `fulfilmentStdDev`, violation counts) are quantitative indicators, not a complete measure of social equity.
+- Fairness metrics (`floorsMet`, `starvedCount`, `minFulfilmentRatio`, `fulfilmentStdDev`, violation counts) are quantitative indicators, not a complete measure of social equity.
 
 ## Future Scope
 
-- **Season Plan:** Time-phased weekly release schedule (e.g., `[8k, 10k, 14k, 16k, 16k, 14k, 12k, 10k]` = `100,000 L`) carrying unmet demand and cumulative fairness forward week by week.
 - **Amazon Bedrock Rule Parser (with strict Zod validation):** Optional human-confirmed translation of plain-English community rules into structured constraint JSON (AI only translates rules — never allocates water).
 - **EventBridge Scheduling:** Automated weekly season advance once field schedules are adopted.
 - **Multi-reservoir & Sensor Ingestion:** Optional integration when communities deploy physical flow meters.
