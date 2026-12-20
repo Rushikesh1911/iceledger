@@ -116,6 +116,8 @@ export interface FairnessMetrics {
   fulfilmentStdDev: number;
   entitlementViolationsCount: number;
   belowMinimumCount: number;
+  floorsMet: number;
+  starvedCount: number;
 }
 
 export interface PolicySnapshot {
@@ -195,6 +197,7 @@ export interface CompareResponse {
   equal: AllocationResult;
   iceledger: AllocationResult;
   summary: string;
+  verdict: string;
   persisted: boolean;
   persistedRunIds: string[];
   timestamp: string;

@@ -21,6 +21,39 @@ export interface ServiceResponse {
 
 const MAX_BODY_BYTES = 64 * 1024;
 
+function buildComparisonVerdict(
+  fcfs: AllocationResult,
+  equal: AllocationResult,
+  iceledger: AllocationResult
+): string {
+  const total = iceledger.results.length;
+  const clean = [
+    { name: 'FCFS', r: fcfs },
+    { name: 'Equal', r: equal },
+    { name: 'IceLedger', r: iceledger },
+  ].filter(
+    ({ r }) =>
+      r.metrics.floorsMet === total &&
+      r.metrics.entitlementViolationsCount === 0 &&
+      r.metrics.belowMinimumCount === 0 &&
+      r.metrics.starvedCount === 0
+  );
+
+  if (clean.length === 1 && clean[0]!.name === 'IceLedger') {
+    return `Only IceLedger meets every floor (${total}/${total}), starves 0 villages, and breaks 0 rules.`;
+  }
+  if (clean.length === 3) {
+    return `Seasonal budget meets full demand — all three policies meet every floor (${total}/${total}) with 0 broken rules.`;
+  }
+  if (clean.length > 0) {
+    return `${clean.map((c) => c.name).join(' and ')} meet every floor (${total}/${total}) with 0 broken rules.`;
+  }
+  if (iceledger.shortageMode) {
+    return `Shortage mode: floors (${iceledger.totals.totalFloors.toLocaleString('en-US')} L) exceed the seasonal budget. IceLedger keeps ${iceledger.metrics.starvedCount} starved and explicitly flags ${iceledger.violations.length} shortfall(s).`;
+  }
+  return `No policy satisfies all hard constraints cleanly under this configuration — inspect flagged shortfalls below.`;
+}
+
 function buildComparisonSummary(
   fcfs: AllocationResult,
   equal: AllocationResult,
@@ -391,6 +424,7 @@ export async function handleApiRequest(params: {
 
     const { fcfs, equal, iceledger } = compared.value;
     const summary = buildComparisonSummary(fcfs, equal, iceledger);
+    const verdict = buildComparisonVerdict(fcfs, equal, iceledger);
     const batchId = randomUUID().slice(0, 8);
     const persistedRunIds: string[] = [];
     const now = new Date().toISOString();
@@ -443,6 +477,7 @@ export async function handleApiRequest(params: {
         equal,
         iceledger,
         summary,
+        verdict,
         persisted: parsed.data.persist,
         persistedRunIds,
         timestamp: now,
@@ -457,6 +492,32 @@ export async function handleApiRequest(params: {
     return {
       statusCode: 200,
       body: { ok: true, runs, count: runs.length, isSimulated: true },
+    };
+  }
+
+  // POST /runs/clear-demo (keeps only the 3 seeded baseline runs)
+  if (method === 'POST' && path === '/runs/clear-demo') {
+    const result = await repo.clearExtraRuns(SEED_RESERVOIR_ID);
+    console.log(
+      JSON.stringify({
+        level: 'INFO',
+        event: 'demo_runs_cleared',
+        reservoirId: SEED_RESERVOIR_ID,
+        removedCount: result.removed,
+        keptCount: result.kept.length,
+        timestamp: new Date().toISOString(),
+      })
+    );
+    return {
+      statusCode: 200,
+      body: {
+        ok: true,
+        removedCount: result.removed,
+        runs: result.kept,
+        count: result.kept.length,
+        message: `Removed ${result.removed} extra run(s). Kept the 3 seeded baseline runs.`,
+        isSimulated: true,
+      },
     };
   }
 

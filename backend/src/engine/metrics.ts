@@ -27,11 +27,16 @@ export function computeFairnessMetrics(
 
   const belowMinimumCount = results.filter((r) => r.belowMinimum).length;
 
+  const floorsMet = results.filter((r) => r.allocated >= r.floor).length;
+  const starvedCount = results.filter((r) => r.allocated === 0).length;
+
   return {
     demandSatisfactionRate,
     minFulfilmentRatio,
     fulfilmentStdDev,
     entitlementViolationsCount,
     belowMinimumCount,
+    floorsMet,
+    starvedCount,
   };
 }

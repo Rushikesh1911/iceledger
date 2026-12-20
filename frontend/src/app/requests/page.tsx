@@ -5,7 +5,12 @@ import { RotateCcw, Save, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { iceLedgerApi } from '@/lib/api';
 import { formatLitres } from '@/lib/format';
 import type { CropStage, UrgencyLevel, WaterRequestRecord } from '@/lib/types';
-import { ErrorBanner, PageSkeleton } from '@/components/StatusViews';
+import {
+  ErrorBanner,
+  InfoHint,
+  PageSkeleton,
+  SEASONAL_BUDGET_TOOLTIP,
+} from '@/components/StatusViews';
 
 const CROP_STAGES: CropStage[] = ['Maturity', 'Establishment', 'Vegetative', 'Flowering'];
 const URGENCY_LEVELS: UrgencyLevel[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -187,8 +192,9 @@ export default function RequestsPage() {
       {/* Supply vs Demand Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 px-5 py-4">
-          <div className="text-xs text-[#64748B] uppercase tracking-wider font-medium">
-            Available Supply
+          <div className="text-xs text-[#64748B] uppercase tracking-wider font-medium inline-flex items-center gap-1.5">
+            Seasonal water budget (estimated)
+            <InfoHint text={SEASONAL_BUDGET_TOOLTIP} />
           </div>
           <div className="text-xl font-bold text-[#102A43] tabular-nums mt-1">
             {formatLitres(availableWater)}

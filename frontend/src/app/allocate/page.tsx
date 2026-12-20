@@ -19,8 +19,10 @@ import {
 import type { AllocationRunRecord, PolicyType } from '@/lib/types';
 import {
   ErrorBanner,
+  InfoHint,
   PageSkeleton,
   PolicyBadge,
+  SEASONAL_BUDGET_TOOLTIP,
   UrgencyBadge,
 } from '@/components/StatusViews';
 
@@ -224,13 +226,16 @@ export default function AllocatePage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <PolicyBadge policy={run.policy} />
                 <span
-                  className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                     run.approvalStatus === 'approved'
-                      ? 'bg-[#BDEBFA]/50 text-[#102A43] border-[#2D9CDB]/40'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                       : 'bg-slate-100 text-slate-600 border-slate-300'
                   }`}
                 >
-                  {run.approvalStatus}
+                  {run.approvalStatus === 'approved' && (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  )}
+                  {run.approvalStatus === 'approved' ? 'Approved' : 'Draft'}
                 </span>
                 {run.shortageMode && (
                   <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-100 text-red-800 border border-red-300">
@@ -248,22 +253,26 @@ export default function AllocatePage() {
               </p>
             </div>
 
-            <button
-              onClick={handleApprove}
-              disabled={approving || run.approvalStatus === 'approved'}
-              className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors shrink-0 ${
-                run.approvalStatus === 'approved'
-                  ? 'bg-[#BDEBFA]/40 text-[#102A43] border border-[#2D9CDB]/40 cursor-default'
-                  : 'bg-[#2D9CDB] text-white hover:bg-[#163A5F]'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              {run.approvalStatus === 'approved'
-                ? 'Approved'
-                : approving
-                  ? 'Approving…'
-                  : 'Approve Run'}
-            </button>
+              <button
+                onClick={handleApprove}
+                disabled={approving || run.approvalStatus === 'approved'}
+                className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors shrink-0 ${
+                  run.approvalStatus === 'approved'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 cursor-default'
+                    : 'bg-[#2D9CDB] text-white hover:bg-[#163A5F]'
+                }`}
+              >
+                {run.approvalStatus === 'approved' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <ShieldCheck className="w-4 h-4" />
+                )}
+                {run.approvalStatus === 'approved'
+                  ? 'Approved'
+                  : approving
+                    ? 'Approving…'
+                    : 'Approve Run'}
+              </button>
           </div>
 
           {/* Violations / Warnings */}
@@ -379,7 +388,8 @@ export default function AllocatePage() {
                 <strong className="text-[#102A43] tabular-nums">
                   {formatLitres(run.totals.totalAllocated)}
                 </strong>{' '}
-                ≤ Available ({formatLitres(run.totals.availableWater)}) · Demand satisfaction:{' '}
+                ≤ Seasonal water budget (estimated) ({formatLitres(run.totals.availableWater)}){' '}
+                <InfoHint text={SEASONAL_BUDGET_TOOLTIP} /> · Demand satisfaction:{' '}
                 <strong className="text-[#102A43]">
                   {formatPercent(run.metrics.demandSatisfactionRate)}
                 </strong>

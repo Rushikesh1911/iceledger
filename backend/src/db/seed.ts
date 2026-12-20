@@ -9,6 +9,11 @@ import {
 
 export const SEED_RESERVOIR_ID = 'ladakh-demo-01';
 export const SEED_AVAILABLE_WATER = 100_000;
+export const SEED_RUN_IDS: readonly string[] = [
+  'seed-run-fcfs',
+  'seed-run-equal',
+  'seed-run-iceledger',
+];
 
 export function buildSeedReservoir(now = '2026-03-01T12:30:00.000Z'): ReservoirRecord {
   return {

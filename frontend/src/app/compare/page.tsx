@@ -8,11 +8,13 @@ import {
   Droplets,
   Info,
   Scale,
+  XCircle,
 } from 'lucide-react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -22,7 +24,13 @@ import {
 import { iceLedgerApi } from '@/lib/api';
 import { formatLitres, formatPercent, POLICY_META } from '@/lib/format';
 import type { CompareResponse } from '@/lib/types';
-import { ErrorBanner, PageSkeleton } from '@/components/StatusViews';
+import {
+  ErrorBanner,
+  InfoHint,
+  PageSkeleton,
+  renderZeroBarLabel,
+  SEASONAL_BUDGET_TOOLTIP,
+} from '@/components/StatusViews';
 
 const SLIDER_MIN = 60_000;
 const SLIDER_MAX = 160_000;
@@ -103,10 +111,18 @@ export default function ComparePage() {
   };
 
   if (loading) return <PageSkeleton cards={3} />;
-  if (error && !data) return <ErrorBanner message={error} onRetry={() => runCompare(availableWater, entitlementsAreHard, true)} />;
+  if (error && !data) {
+    return (
+      <ErrorBanner
+        message={error}
+        onRetry={() => runCompare(availableWater, entitlementsAreHard, true)}
+      />
+    );
+  }
   if (!data) return null;
 
   const { fcfs, equal, iceledger } = data;
+  const totalVillages = iceledger.results.length;
 
   const groupedChartData = iceledger.results.map((iceRow) => {
     const fcfsRow = fcfs.results.find((r) => r.villageId === iceRow.villageId);
@@ -152,17 +168,93 @@ export default function ComparePage() {
         </button>
       </div>
 
+      {/* Top 3-Card Scorecard + Verdict */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {columns.map(({ key, result, meta }) => {
+            const starvedBad = result.metrics.starvedCount > 0;
+            const entBad = result.metrics.entitlementViolationsCount > 0;
+            const floorsGood = result.metrics.floorsMet === totalVillages;
+            const allGood = !starvedBad && !entBad && floorsGood;
+            return (
+              <div
+                key={key}
+                className={`rounded-xl border p-5 shadow-xs transition-colors ${
+                  key === 'iceledger' && allGood
+                    ? 'bg-emerald-50/50 border-emerald-300'
+                    : key === 'iceledger'
+                      ? 'bg-[#BDEBFA]/20 border-[#2D9CDB]/50'
+                      : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="text-sm font-bold text-[#102A43]">{meta.name}</span>
+                  {allGood ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+                  )}
+                </div>
+                <dl className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[#64748B]">Starved villages (0 L)</dt>
+                    <dd
+                      className={`font-bold tabular-nums px-2 py-0.5 rounded ${
+                        starvedBad
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      {result.metrics.starvedCount}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[#64748B]">Entitlements broken</dt>
+                    <dd
+                      className={`font-bold tabular-nums px-2 py-0.5 rounded ${
+                        entBad
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      {result.metrics.entitlementViolationsCount}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-[#64748B]">Floors met</dt>
+                    <dd
+                      className={`font-bold tabular-nums px-2 py-0.5 rounded ${
+                        floorsGood
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-red-100 text-red-800'
+                      }`}
+                    >
+                      {result.metrics.floorsMet}/{totalVillages}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            );
+          })}
+        </div>
+        <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#102A43] text-white px-4 py-3 text-sm font-medium flex items-center gap-2.5">
+          <Scale className="w-4 h-4 text-[#BDEBFA] shrink-0" />
+          <span>{data.verdict}</span>
+        </div>
+      </div>
+
       {/* Interactive What-If Controls */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex-1 space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <label
                 htmlFor="water-slider"
                 className="text-sm font-semibold text-[#102A43] inline-flex items-center gap-2"
               >
                 <Droplets className="w-4 h-4 text-[#2D9CDB]" />
-                What-If Available Water
+                Seasonal water budget (estimated)
+                <InfoHint text={SEASONAL_BUDGET_TOOLTIP} />
               </label>
               <div className="flex items-center gap-2">
                 <span className="text-lg font-bold text-[#102A43] tabular-nums">
@@ -212,11 +304,25 @@ export default function ComparePage() {
         {iceledger.shortageMode && (
           <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex items-start gap-2.5 text-xs text-red-900">
             <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <div>
-              <strong>SHORTAGE MODE ACTIVE (IceLedger):</strong> Guaranteed floors total{' '}
-              <strong>{formatLitres(iceledger.totals.totalFloors)}</strong>, exceeding available
-              supply of <strong>{formatLitres(availableWater)}</strong>. Floors are scaled
-              proportionally and every shortfall is flagged explicitly below.
+            <div className="space-y-1">
+              <p>
+                <strong>
+                  SHORTAGE MODE: floors {formatLitres(iceledger.totals.totalFloors)} exceed the
+                  budget ({formatLitres(availableWater)}).
+                </strong>
+              </p>
+              {iceledger.violations.length > 0 && (
+                <p>
+                  Flagged shortfalls:{' '}
+                  {iceledger.violations
+                    .map(
+                      (v) =>
+                        `${v.villageName} (${v.type === 'BELOW_MINIMUM' ? 'min' : 'entitlement'} −${formatLitres(v.shortfall)})`
+                    )
+                    .join(', ')}
+                  .
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -229,10 +335,15 @@ export default function ComparePage() {
         </div>
       )}
 
-      {error && <ErrorBanner message={error} onRetry={() => runCompare(availableWater, entitlementsAreHard)} />}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() => runCompare(availableWater, entitlementsAreHard)}
+        />
+      )}
 
       {/* Plain-Language "Why They Differ" Summary */}
-      <div className="rounded-xl bg-[#102A43] text-white p-5 sm:p-6 shadow-xs">
+      <div className="rounded-xl bg-[#163A5F] text-white p-5 sm:p-6 shadow-xs">
         <div className="flex items-center gap-2 text-[#BDEBFA] text-xs font-semibold uppercase tracking-wider mb-2">
           <Scale className="w-4 h-4" />
           <span>Why They Differ (Computed From Current Results)</span>
@@ -252,12 +363,13 @@ export default function ComparePage() {
             </p>
           </div>
           <span className="text-xs text-[#64748B] tabular-nums">
-            Supply: <strong className="text-[#102A43]">{formatLitres(availableWater)}</strong>
+            Seasonal budget:{' '}
+            <strong className="text-[#102A43]">{formatLitres(availableWater)}</strong>
           </span>
         </div>
         <div className="h-80 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={groupedChartData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+            <BarChart data={groupedChartData} margin={{ top: 20, right: 16, left: 0, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
               <XAxis
                 dataKey="village"
@@ -270,6 +382,7 @@ export default function ComparePage() {
                 axisLine={false}
               />
               <Tooltip
+                cursor={{ fill: 'transparent' }}
                 formatter={(value: number) => [formatLitres(value), '']}
                 contentStyle={{
                   borderRadius: '10px',
@@ -277,19 +390,33 @@ export default function ComparePage() {
                   fontSize: '12px',
                 }}
               />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar dataKey="Requested" fill="#E2E8F0" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="FCFS" fill="#64748B" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Equal" fill="#163A5F" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="IceLedger" fill="#2D9CDB" radius={[4, 4, 0, 0]} />
+              <Legend
+                wrapperStyle={{ fontSize: '12px', fontWeight: 600, color: '#102A43' }}
+              />
+              <Bar
+                dataKey="Requested"
+                fill="#94A3B8"
+                stroke="#475569"
+                strokeWidth={1}
+                radius={[4, 4, 0, 0]}
+              />
+              <Bar dataKey="FCFS" fill="#64748B" radius={[4, 4, 0, 0]}>
+                <LabelList dataKey="FCFS" content={renderZeroBarLabel} />
+              </Bar>
+              <Bar dataKey="Equal" fill="#163A5F" radius={[4, 4, 0, 0]}>
+                <LabelList dataKey="Equal" content={renderZeroBarLabel} />
+              </Bar>
+              <Bar dataKey="IceLedger" fill="#2D9CDB" radius={[4, 4, 0, 0]}>
+                <LabelList dataKey="IceLedger" content={renderZeroBarLabel} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Metrics Comparison Table */}
+      {/* Metrics Comparison Table (reordered, Demand Satisfaction Rate removed) */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
           <h2 className="text-base font-semibold text-[#102A43]">Fairness &amp; Constraint Metrics</h2>
           <span className="text-xs text-[#64748B]">Red highlights indicate violated constraints</span>
         </div>
@@ -307,28 +434,84 @@ export default function ComparePage() {
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               <tr>
-                <td className="px-5 py-3 font-medium text-[#172B4D]">Total Allocated (Sum Check)</td>
-                {columns.map(({ key, result }) => (
-                  <td
-                    key={key}
-                    className={`px-4 py-3 text-right font-semibold ${
-                      key === 'iceledger' ? 'bg-[#BDEBFA]/15 text-[#102A43]' : ''
-                    }`}
-                  >
-                    {formatLitres(result.totals.totalAllocated)}
-                  </td>
-                ))}
+                <td className="px-5 py-3 font-medium text-[#172B4D]">Floors Met</td>
+                {columns.map(({ key, result }) => {
+                  const good = result.metrics.floorsMet === totalVillages;
+                  return (
+                    <td
+                      key={key}
+                      className={`px-4 py-3 text-right font-bold ${
+                        good
+                          ? key === 'iceledger'
+                            ? 'text-emerald-800 bg-emerald-50'
+                            : 'text-emerald-800'
+                          : 'text-red-700 bg-red-50'
+                      }`}
+                    >
+                      {result.metrics.floorsMet}/{totalVillages}
+                    </td>
+                  );
+                })}
               </tr>
               <tr>
-                <td className="px-5 py-3 font-medium text-[#172B4D]">Demand Satisfaction Rate</td>
-                {columns.map(({ key, result }) => (
-                  <td
-                    key={key}
-                    className={`px-4 py-3 text-right ${key === 'iceledger' ? 'bg-[#BDEBFA]/15' : ''}`}
-                  >
-                    {formatPercent(result.metrics.demandSatisfactionRate, 1)}
-                  </td>
-                ))}
+                <td className="px-5 py-3 font-medium text-[#172B4D]">Entitlement Violations</td>
+                {columns.map(({ key, result }) => {
+                  const bad = result.metrics.entitlementViolationsCount > 0;
+                  return (
+                    <td
+                      key={key}
+                      className={`px-4 py-3 text-right font-bold ${
+                        bad
+                          ? 'text-red-700 bg-red-50'
+                          : key === 'iceledger'
+                            ? 'text-emerald-800 bg-emerald-50'
+                            : 'text-[#172B4D]'
+                      }`}
+                    >
+                      {result.metrics.entitlementViolationsCount}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr>
+                <td className="px-5 py-3 font-medium text-[#172B4D]">Villages Below Minimum</td>
+                {columns.map(({ key, result }) => {
+                  const bad = result.metrics.belowMinimumCount > 0;
+                  return (
+                    <td
+                      key={key}
+                      className={`px-4 py-3 text-right font-bold ${
+                        bad
+                          ? 'text-red-700 bg-red-50'
+                          : key === 'iceledger'
+                            ? 'text-emerald-800 bg-emerald-50'
+                            : 'text-[#172B4D]'
+                      }`}
+                    >
+                      {result.metrics.belowMinimumCount}
+                    </td>
+                  );
+                })}
+              </tr>
+              <tr>
+                <td className="px-5 py-3 font-medium text-[#172B4D]">Starved Villages (0 L)</td>
+                {columns.map(({ key, result }) => {
+                  const bad = result.metrics.starvedCount > 0;
+                  return (
+                    <td
+                      key={key}
+                      className={`px-4 py-3 text-right font-bold ${
+                        bad
+                          ? 'text-red-700 bg-red-50'
+                          : key === 'iceledger'
+                            ? 'text-emerald-800 bg-emerald-50'
+                            : 'text-[#172B4D]'
+                      }`}
+                    >
+                      {result.metrics.starvedCount}
+                    </td>
+                  );
+                })}
               </tr>
               <tr>
                 <td className="px-5 py-3 font-medium text-[#172B4D]">Min Fulfilment Ratio</td>
@@ -359,44 +542,17 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="px-5 py-3 font-medium text-[#172B4D]">Entitlement Violations</td>
-                {columns.map(({ key, result }) => {
-                  const bad = result.metrics.entitlementViolationsCount > 0;
-                  return (
-                    <td
-                      key={key}
-                      className={`px-4 py-3 text-right font-bold ${
-                        bad
-                          ? 'text-red-700 bg-red-50'
-                          : key === 'iceledger'
-                            ? 'text-[#102A43] bg-[#BDEBFA]/15'
-                            : 'text-[#172B4D]'
-                      }`}
-                    >
-                      {result.metrics.entitlementViolationsCount}
-                    </td>
-                  );
-                })}
-              </tr>
-              <tr>
-                <td className="px-5 py-3 font-medium text-[#172B4D]">Villages Below Minimum</td>
-                {columns.map(({ key, result }) => {
-                  const bad = result.metrics.belowMinimumCount > 0;
-                  return (
-                    <td
-                      key={key}
-                      className={`px-4 py-3 text-right font-bold ${
-                        bad
-                          ? 'text-red-700 bg-red-50'
-                          : key === 'iceledger'
-                            ? 'text-[#102A43] bg-[#BDEBFA]/15'
-                            : 'text-[#172B4D]'
-                      }`}
-                    >
-                      {result.metrics.belowMinimumCount}
-                    </td>
-                  );
-                })}
+                <td className="px-5 py-3 font-medium text-[#172B4D]">Total Allocated (Sum Check)</td>
+                {columns.map(({ key, result }) => (
+                  <td
+                    key={key}
+                    className={`px-4 py-3 text-right font-semibold ${
+                      key === 'iceledger' ? 'bg-[#BDEBFA]/15 text-[#102A43]' : ''
+                    }`}
+                  >
+                    {formatLitres(result.totals.totalAllocated)}
+                  </td>
+                ))}
               </tr>
             </tbody>
           </table>

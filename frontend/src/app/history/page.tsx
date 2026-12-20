@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Clock,
   FileJson,
+  Trash2,
 } from 'lucide-react';
 import { iceLedgerApi } from '@/lib/api';
 import { formatLitres, formatPercent, formatTimestamp } from '@/lib/format';
@@ -19,6 +20,8 @@ export default function HistoryPage() {
   const [compareId, setCompareId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -27,18 +30,16 @@ export default function HistoryPage() {
     try {
       const res = await iceLedgerApi.listRuns();
       setRuns(res.runs);
-      if (res.runs.length > 0 && !selectedId) {
-        setSelectedId(res.runs[0]!.id);
-        if (res.runs.length > 1) {
-          setCompareId(res.runs[1]!.id);
-        }
+      if (res.runs.length > 0) {
+        setSelectedId((prev) => prev ?? res.runs[0]!.id);
+        setCompareId((prev) => prev ?? (res.runs.length > 1 ? res.runs[1]!.id : null));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load run history.');
     } finally {
       setLoading(false);
     }
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -46,13 +47,37 @@ export default function HistoryPage() {
 
   const handleApprove = async (runId: string) => {
     setApprovingId(runId);
+    setToast(null);
     try {
       const res = await iceLedgerApi.approveRun(runId, 'Water Committee (Demo)');
-      setRuns((prev) => prev.map((r) => (r.id === runId ? res.run : r)));
+      setRuns((prev) => {
+        const next = prev.map((r) => (r.id === runId ? res.run : r));
+        return next.sort((a, b) =>
+          (b.approvedAt ?? b.timestamp).localeCompare(a.approvedAt ?? a.timestamp)
+        );
+      });
+      setToast(`Run ${runId} approved — now shown in Overview's Latest saved run card.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to approve run.');
     } finally {
       setApprovingId(null);
+    }
+  };
+
+  const handleClearDemoRuns = async () => {
+    setClearing(true);
+    setError(null);
+    setToast(null);
+    try {
+      const res = await iceLedgerApi.clearDemoRuns();
+      setRuns(res.runs);
+      setSelectedId(res.runs[0]?.id ?? null);
+      setCompareId(res.runs[1]?.id ?? null);
+      setToast(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to clear demo runs.');
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -64,18 +89,36 @@ export default function HistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#2D9CDB]">
-          Audit Trail
-        </p>
-        <h1 className="text-2xl font-bold text-[#102A43] tracking-tight mt-0.5">
-          Allocation Run History
-        </h1>
-        <p className="text-sm text-[#64748B] mt-1">
-          Every saved run stores its exact inputs snapshot, policy weights, results, and approval
-          status for full reproducibility.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#2D9CDB]">
+            Audit Trail
+          </p>
+          <h1 className="text-2xl font-bold text-[#102A43] tracking-tight mt-0.5">
+            Allocation Run History
+          </h1>
+          <p className="text-sm text-[#64748B] mt-1">
+            Every saved run stores its exact inputs snapshot, policy weights, results, and approval
+            status for full reproducibility.
+          </p>
+        </div>
+
+        <button
+          onClick={handleClearDemoRuns}
+          disabled={clearing}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-[#102A43] text-sm font-medium hover:bg-slate-50 disabled:opacity-50 transition-colors shrink-0"
+        >
+          <Trash2 className="w-4 h-4 text-[#64748B]" />
+          {clearing ? 'Clearing…' : 'Clear demo runs'}
+        </button>
       </div>
+
+      {toast && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
@@ -94,6 +137,7 @@ export default function HistoryPage() {
               {runs.map((run) => {
                 const isSelected = selectedRun?.id === run.id;
                 const isCompared = secondRun?.id === run.id;
+                const sameAsSelected = selectedRun?.id === run.id;
                 return (
                   <div
                     key={run.id}
@@ -107,13 +151,16 @@ export default function HistoryPage() {
                     <div className="flex items-center justify-between gap-2">
                       <PolicyBadge policy={run.policy} />
                       <span
-                        className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                        className={`inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                           run.approvalStatus === 'approved'
-                            ? 'bg-[#BDEBFA]/50 text-[#102A43] border-[#2D9CDB]/40'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                             : 'bg-slate-100 text-slate-600 border-slate-300'
                         }`}
                       >
-                        {run.approvalStatus}
+                        {run.approvalStatus === 'approved' && (
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                        )}
+                        {run.approvalStatus === 'approved' ? 'Approved' : 'Draft'}
                       </span>
                     </div>
                     <p className="text-sm font-semibold text-[#102A43] mt-2 leading-snug">
@@ -123,21 +170,30 @@ export default function HistoryPage() {
                       <Clock className="w-3 h-3" />
                       <span>{formatTimestamp(run.timestamp)}</span>
                     </div>
-                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 text-xs">
+                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 text-xs gap-2">
                       <span className="tabular-nums text-[#172B4D]">
                         {formatLitres(run.totals.totalAllocated)} /{' '}
                         {formatLitres(run.totals.availableWater)}
                       </span>
                       <button
                         type="button"
+                        disabled={sameAsSelected && !isCompared}
+                        title={
+                          sameAsSelected
+                            ? 'Pick two different runs'
+                            : 'Compare against selected run'
+                        }
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (sameAsSelected && !isCompared) return;
                           setCompareId(isCompared ? null : run.id);
                         }}
-                        className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border ${
-                          isCompared
-                            ? 'bg-[#102A43] text-white border-[#102A43]'
-                            : 'bg-white text-[#64748B] border-slate-300 hover:text-[#102A43]'
+                        className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border transition-colors ${
+                          sameAsSelected && !isCompared
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                            : isCompared
+                              ? 'bg-[#102A43] text-white border-[#102A43]'
+                              : 'bg-white text-[#64748B] border-slate-300 hover:text-[#102A43]'
                         }`}
                       >
                         <GitCompare className="w-3 h-3" />
@@ -158,12 +214,26 @@ export default function HistoryPage() {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <PolicyBadge policy={selectedRun.policy} />
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                          selectedRun.approvalStatus === 'approved'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-slate-100 text-slate-600 border-slate-300'
+                        }`}
+                      >
+                        {selectedRun.approvalStatus === 'approved' && (
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                        )}
+                        {selectedRun.approvalStatus === 'approved' ? 'Approved' : 'Draft'}
+                      </span>
                       <span className="text-xs font-mono text-[#64748B]">{selectedRun.id}</span>
                     </div>
                     <h2 className="text-lg font-bold text-[#102A43] mt-1">{selectedRun.label}</h2>
                     <p className="text-xs text-[#64748B] mt-0.5">
                       {formatTimestamp(selectedRun.timestamp)} · Hard entitlements:{' '}
-                      {selectedRun.policySnapshot.entitlementsAreHard ? 'Yes' : 'No'}
+                      {selectedRun.policySnapshot.entitlementsAreHard ? 'Yes' : 'No'} · Floors met:{' '}
+                      {selectedRun.metrics.floorsMet}/{selectedRun.results.length} · Starved:{' '}
+                      {selectedRun.metrics.starvedCount}
                     </p>
                   </div>
                   <button
@@ -174,13 +244,13 @@ export default function HistoryPage() {
                     }
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium shrink-0 ${
                       selectedRun.approvalStatus === 'approved'
-                        ? 'bg-[#BDEBFA]/40 text-[#102A43] border border-[#2D9CDB]/40'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 cursor-default'
                         : 'bg-[#2D9CDB] text-white hover:bg-[#163A5F]'
                     }`}
                   >
                     {selectedRun.approvalStatus === 'approved' ? (
                       <>
-                        <CheckCircle2 className="w-4 h-4" />
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                         Approved
                       </>
                     ) : (
@@ -256,6 +326,17 @@ export default function HistoryPage() {
               </div>
             )}
 
+            {/* Hint when user selects identical run for comparison */}
+            {selectedRun && (!secondRun || selectedRun.id === secondRun.id) && (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-4 text-xs text-[#64748B] flex items-center gap-2">
+                <GitCompare className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>
+                  <strong>Pick two different runs</strong> using the Compare button on a second run
+                  in the left list to inspect side-by-side differences.
+                </span>
+              </div>
+            )}
+
             {/* Side-by-Side Compare Two Runs */}
             {selectedRun && secondRun && selectedRun.id !== secondRun.id && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
@@ -311,15 +392,18 @@ export default function HistoryPage() {
                         );
                       })}
                       <tr className="bg-[#F8FAFC] font-semibold">
-                        <td className="px-3 py-2.5 text-[#102A43]">Satisfaction Rate</td>
+                        <td className="px-3 py-2.5 text-[#102A43]">Floors Met / Starved</td>
                         <td className="px-3 py-2.5 text-right">
-                          {formatPercent(selectedRun.metrics.demandSatisfactionRate, 1)}
+                          {selectedRun.metrics.floorsMet}/{selectedRun.results.length} ·{' '}
+                          {selectedRun.metrics.starvedCount} starved
                         </td>
                         <td className="px-3 py-2.5 text-right">
-                          {formatPercent(secondRun.metrics.demandSatisfactionRate, 1)}
+                          {secondRun.metrics.floorsMet}/{secondRun.results.length} ·{' '}
+                          {secondRun.metrics.starvedCount} starved
                         </td>
                         <td className="px-3 py-2.5 text-right text-[#64748B]">
-                          Viol: {selectedRun.violations.length} vs {secondRun.violations.length}
+                          Min: {formatPercent(selectedRun.metrics.minFulfilmentRatio)} vs{' '}
+                          {formatPercent(secondRun.metrics.minFulfilmentRatio)}
                         </td>
                       </tr>
                     </tbody>

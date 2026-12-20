@@ -126,6 +126,8 @@ export interface FairnessMetrics {
   fulfilmentStdDev: number; // std-dev of fulfilment ratios across villages with request > 0
   entitlementViolationsCount: number;
   belowMinimumCount: number;
+  floorsMet: number; // villages where allocated >= floor
+  starvedCount: number; // villages where allocated === 0
 }
 
 export interface PolicySnapshot {

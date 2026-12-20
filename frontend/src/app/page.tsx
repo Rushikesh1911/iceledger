@@ -16,6 +16,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -25,7 +26,14 @@ import {
 import { iceLedgerApi } from '@/lib/api';
 import { formatLitres, formatNumber, formatPercent, formatTimestamp } from '@/lib/format';
 import type { StateResponse } from '@/lib/types';
-import { ErrorBanner, PageSkeleton, PolicyBadge } from '@/components/StatusViews';
+import {
+  ErrorBanner,
+  InfoHint,
+  PageSkeleton,
+  PolicyBadge,
+  renderZeroBarLabel,
+  SEASONAL_BUDGET_TOOLTIP,
+} from '@/components/StatusViews';
 
 export default function OverviewPage() {
   const [data, setData] = useState<StateResponse | null>(null);
@@ -118,8 +126,8 @@ export default function OverviewPage() {
                   SHORTAGE
                 </span>
                 <span className="text-sm font-semibold text-amber-950">
-                  {formatLitres(available)} available vs {formatLitres(totalRequested)} requested,
-                  short by {formatLitres(shortage)}
+                  {formatLitres(available)} seasonal water budget (estimated) vs{' '}
+                  {formatLitres(totalRequested)} requested, short by {formatLitres(shortage)}
                 </span>
               </div>
               <p className="text-xs text-amber-900/80 mt-1">
@@ -149,11 +157,12 @@ export default function OverviewPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-[#64748B]">
-              Available Water
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs font-medium uppercase tracking-wider text-[#64748B] inline-flex items-center gap-1.5">
+              Seasonal water budget (estimated)
+              <InfoHint text={SEASONAL_BUDGET_TOOLTIP} />
             </span>
-            <Droplets className="w-4 h-4 text-[#2D9CDB]" />
+            <Droplets className="w-4 h-4 text-[#2D9CDB] shrink-0" />
           </div>
           <p className="text-2xl font-bold text-[#102A43] mt-2 tabular-nums">
             {formatLitres(available)}
@@ -252,6 +261,7 @@ export default function OverviewPage() {
                   axisLine={false}
                 />
                 <Tooltip
+                  cursor={{ fill: 'transparent' }}
                   formatter={(value: number) => [formatLitres(value), '']}
                   contentStyle={{
                     borderRadius: '10px',
@@ -259,9 +269,19 @@ export default function OverviewPage() {
                     fontSize: '12px',
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="Requested" fill="#CBD5E1" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Allocated" fill="#2D9CDB" radius={[4, 4, 0, 0]} />
+                <Legend
+                  wrapperStyle={{ fontSize: '12px', fontWeight: 600, color: '#102A43' }}
+                />
+                <Bar
+                  dataKey="Requested"
+                  fill="#94A3B8"
+                  stroke="#475569"
+                  strokeWidth={1}
+                  radius={[4, 4, 0, 0]}
+                />
+                <Bar dataKey="Allocated" fill="#2D9CDB" radius={[4, 4, 0, 0]}>
+                  <LabelList dataKey="Allocated" content={renderZeroBarLabel} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -276,19 +296,25 @@ export default function OverviewPage() {
                 <div className="flex items-center justify-between gap-2">
                   <PolicyBadge policy={latestRun.policy} />
                   <span
-                    className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                       latestRun.approvalStatus === 'approved'
-                        ? 'bg-[#BDEBFA]/50 text-[#102A43] border-[#2D9CDB]/40'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                         : 'bg-slate-100 text-slate-600 border-slate-300'
                     }`}
                   >
-                    {latestRun.approvalStatus}
+                    {latestRun.approvalStatus === 'approved' && (
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                    )}
+                    {latestRun.approvalStatus === 'approved' ? 'Approved' : 'Draft'}
                   </span>
                 </div>
                 <div>
                   <p className="text-sm font-medium text-[#102A43]">{latestRun.label}</p>
                   <p className="text-xs text-[#64748B] mt-0.5">
-                    {formatTimestamp(latestRun.timestamp)} · ID: <code>{latestRun.id}</code>
+                    {latestRun.approvalStatus === 'approved' && latestRun.approvedAt
+                      ? `Approved ${formatTimestamp(latestRun.approvedAt)}`
+                      : formatTimestamp(latestRun.timestamp)}{' '}
+                    · ID: <code>{latestRun.id}</code>
                   </p>
                 </div>
 
@@ -340,7 +366,7 @@ export default function OverviewPage() {
                   <strong className="text-[#102A43] tabular-nums">
                     {formatLitres(latestRun.totals.availableWater)}
                   </strong>{' '}
-                  available.
+                  seasonal budget.
                 </div>
               </div>
             ) : (

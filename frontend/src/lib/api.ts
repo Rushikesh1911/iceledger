@@ -149,4 +149,17 @@ export const iceLedgerApi = {
       body: JSON.stringify({ approvedBy }),
     });
   },
+
+  clearDemoRuns(): Promise<{
+    ok: boolean;
+    removedCount: number;
+    runs: AllocationRunRecord[];
+    count: number;
+    message: string;
+  }> {
+    return apiFetch('/runs/clear-demo', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
 };

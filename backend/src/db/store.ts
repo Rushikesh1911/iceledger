@@ -14,6 +14,7 @@ import {
   buildSeedRuns,
   buildSeedVillages,
   SEED_RESERVOIR_ID,
+  SEED_RUN_IDS,
 } from './seed.js';
 import type {
   AllocationRunRecord,
@@ -33,6 +34,7 @@ export interface IceLedgerRepository {
   listRuns(reservoirId: string): Promise<AllocationRunRecord[]>;
   getRun(runId: string): Promise<AllocationRunRecord | null>;
   approveRun(runId: string, approvedBy?: string): Promise<AllocationRunRecord | null>;
+  clearExtraRuns(reservoirId: string): Promise<{ removed: number; kept: AllocationRunRecord[] }>;
   resetDemoSeed(): Promise<{
     reservoir: ReservoirRecord;
     villages: VillageRecord[];
@@ -148,7 +150,7 @@ export class MemoryRepository implements IceLedgerRepository {
   async listRuns(reservoirId: string): Promise<AllocationRunRecord[]> {
     return [...this.runs.values()]
       .filter((r) => r.reservoirId === reservoirId)
-      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+      .sort((a, b) => (b.approvedAt ?? b.timestamp).localeCompare(a.approvedAt ?? a.timestamp))
       .map((r) => structuredClone(r));
   }
 
@@ -168,6 +170,24 @@ export class MemoryRepository implements IceLedgerRepository {
     };
     this.runs.set(runId, updated);
     return structuredClone(updated);
+  }
+
+  async clearExtraRuns(reservoirId: string): Promise<{ removed: number; kept: AllocationRunRecord[] }> {
+    const keepSet = new Set(SEED_RUN_IDS);
+    let removed = 0;
+    for (const [id, run] of this.runs.entries()) {
+      if (run.reservoirId === reservoirId && !keepSet.has(id)) {
+        this.runs.delete(id);
+        removed += 1;
+      }
+    }
+    if (SEED_RUN_IDS.some((id) => !this.runs.has(id))) {
+      const seedRuns = buildSeedRuns(buildSeedRequests());
+      for (const r of seedRuns) {
+        if (!this.runs.has(r.id)) this.runs.set(r.id, r);
+      }
+    }
+    return { removed, kept: await this.listRuns(reservoirId) };
   }
 
   async resetDemoSeed() {
@@ -299,7 +319,7 @@ export class DynamoRepository implements IceLedgerRepository {
       })
     );
     return ((res.Items as AllocationRunRecord[] | undefined) ?? []).sort((a, b) =>
-      b.timestamp.localeCompare(a.timestamp)
+      (b.approvedAt ?? b.timestamp).localeCompare(a.approvedAt ?? a.timestamp)
     );
   }
 
@@ -337,6 +357,35 @@ export class DynamoRepository implements IceLedgerRepository {
       approvedAt,
       approvedBy: approver,
     };
+  }
+
+  async clearExtraRuns(reservoirId: string): Promise<{ removed: number; kept: AllocationRunRecord[] }> {
+    const keepSet = new Set(SEED_RUN_IDS);
+    const all = await this.listRuns(reservoirId);
+    let removed = 0;
+    for (const run of all) {
+      if (!keepSet.has(run.id)) {
+        await this.doc.send(
+          new DeleteCommand({
+            TableName: this.tables.runsTable,
+            Key: { id: run.id },
+          })
+        );
+        removed += 1;
+      }
+    }
+    const afterIds = new Set(all.filter((r) => keepSet.has(r.id)).map((r) => r.id));
+    if (SEED_RUN_IDS.some((id) => !afterIds.has(id))) {
+      const seedRuns = buildSeedRuns(buildSeedRequests());
+      for (const r of seedRuns) {
+        if (!afterIds.has(r.id)) {
+          await this.doc.send(
+            new PutCommand({ TableName: this.tables.runsTable, Item: r })
+          );
+        }
+      }
+    }
+    return { removed, kept: await this.listRuns(reservoirId) };
   }
 
   async resetDemoSeed() {

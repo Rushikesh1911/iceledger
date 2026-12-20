@@ -1,8 +1,51 @@
 'use client';
 
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, HelpCircle, RefreshCw } from 'lucide-react';
 import type { PolicyType } from '@/lib/types';
 import { POLICY_META } from '@/lib/format';
+
+export const SEASONAL_BUDGET_TOOLTIP =
+  'Total expected melt-water for the season. Real melt arrives week by week; see Season Plan.';
+
+export function InfoHint({ text }: { text: string }) {
+  return (
+    <span
+      title={text}
+      aria-label={text}
+      className="inline-flex items-center text-[#64748B] hover:text-[#102A43] cursor-help align-middle"
+    >
+      <HelpCircle className="w-3.5 h-3.5" />
+    </span>
+  );
+}
+
+/**
+ * Recharts LabelList content renderer that flags zero-litre allocations in red.
+ */
+export function renderZeroBarLabel(props: {
+  x?: number | string;
+  y?: number | string;
+  width?: number | string;
+  value?: number | string;
+}) {
+  const numVal = Number(props.value);
+  if (!Number.isFinite(numVal) || numVal !== 0) return null;
+  const x = Number(props.x ?? 0);
+  const y = Number(props.y ?? 0);
+  const width = Number(props.width ?? 0);
+  return (
+    <text
+      x={x + width / 2}
+      y={Math.max(12, y - 6)}
+      fill="#B91C1C"
+      fontSize={10}
+      fontWeight={700}
+      textAnchor="middle"
+    >
+      0 L ✕
+    </text>
+  );
+}
 
 export function PageSkeleton({ cards = 4 }: { cards?: number }) {
   const lgCols =
