@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/public/iceledger-logo.png" alt="IceLedger Logo" width="420" />
+</p>
+
 # IceLedger
 
 > **Every drop accounted for. Every allocation explained.**

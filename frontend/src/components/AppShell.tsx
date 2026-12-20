@@ -9,7 +9,6 @@ import {
   SlidersHorizontal,
   GitCompareArrows,
   History,
-  Droplets,
   CalendarRange,
   MapPin,
   Menu,
@@ -57,13 +56,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex bg-[#F8FAFC] text-[#172B4D] overflow-x-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#102A43] text-white border-r border-[#163A5F]">
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
-          <div className="w-9 h-9 rounded-lg bg-[#2D9CDB]/20 border border-[#BDEBFA]/40 flex items-center justify-center">
-            <Droplets className="w-5 h-5 text-[#BDEBFA]" />
-          </div>
-          <div>
-            <div className="font-semibold tracking-tight text-base leading-tight">IceLedger</div>
-            <div className="text-[11px] text-[#BDEBFA]/80">Ice Stupa Allocation Ledger</div>
+        <div className="px-4 py-4 border-b border-white/10">
+          <div className="bg-white rounded-xl p-2 shadow-sm flex items-center justify-center">
+            <img
+              src="/iceledger-logo.png"
+              alt="IceLedger — Every drop accounted for. Every allocation explained."
+              className="w-full h-auto max-h-24 object-contain"
+            />
           </div>
         </div>
 
@@ -115,10 +114,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative w-64 max-w-[80vw] bg-[#102A43] text-white flex flex-col shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <Droplets className="w-5 h-5 text-[#BDEBFA]" />
-                <span className="font-semibold">IceLedger</span>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 gap-2">
+              <div className="bg-white rounded-lg px-2 py-1 flex items-center">
+                <img
+                  src="/iceledger-logo.png"
+                  alt="IceLedger"
+                  className="h-9 w-auto object-contain"
+                />
               </div>
               <button
                 onClick={() => setMobileOpen(false)}
