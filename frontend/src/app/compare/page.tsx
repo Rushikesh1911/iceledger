@@ -275,6 +275,31 @@ export default function ComparePage() {
               onChange={(e) => handleSliderChange(Number(e.target.value))}
               className="w-full h-2 rounded-lg cursor-pointer water-slider"
             />
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: 'Drought 75k', value: 75_000 },
+                { label: 'Seed 100k', value: 100_000 },
+                { label: 'Full 160k', value: 160_000 },
+              ].map((preset) => {
+                const active = availableWater === preset.value;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => handleSliderChange(preset.value)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-[#102A43] text-white border-[#102A43]'
+                        : preset.value === 75_000
+                          ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+                          : 'bg-slate-50 text-[#172B4D] border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex justify-between text-[11px] text-[#64748B] tabular-nums">
               <span>60,000 L (severe drought)</span>
               <span>100,000 L (seed demo)</span>
@@ -627,6 +652,31 @@ export default function ComparePage() {
               })}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* How to Read This Legend */}
+      <div className="rounded-xl border border-slate-200 bg-white px-5 py-4 space-y-2">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#102A43]">
+          How to read this comparison
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-[#64748B]">
+          <div className="flex items-start gap-2">
+            <span className="w-3 h-3 rounded-xs bg-emerald-500 shrink-0 mt-0.5" />
+            <span><strong className="text-[#172B4D]">Green:</strong> floor protected &amp; 0 broken rules.</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="w-3 h-3 rounded-xs bg-red-600 shrink-0 mt-0.5" />
+            <span><strong className="text-[#172B4D]">Red / 0 L ✕:</strong> starved village, missed minimum, or broken entitlement.</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="w-3 h-3 rounded-xs bg-[#94A3B8] border border-[#475569] shrink-0 mt-0.5" />
+            <span><strong className="text-[#172B4D]">Requested bar:</strong> village&apos;s full seasonal demand before caps.</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="w-3 h-3 rounded-xs bg-[#2D9CDB] shrink-0 mt-0.5" />
+            <span><strong className="text-[#172B4D]">IceLedger bar:</strong> Stage 1 floor + Stage 2 priority share (exact integer L).</span>
+          </div>
         </div>
       </div>
 

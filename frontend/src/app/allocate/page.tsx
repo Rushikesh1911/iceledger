@@ -9,6 +9,16 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { iceLedgerApi } from '@/lib/api';
 import {
   formatLitres,
@@ -303,6 +313,71 @@ export default function AllocatePage() {
               ))}
             </div>
           )}
+
+          {/* IceLedger Two-Stage Stacked Bar Chart (Stage 1 Floor + Stage 2 Extra) */}
+          {run.policy === 'iceledger' && (() => {
+            const stage1Total = run.results.reduce((s, r) => s + r.floorAllocated, 0);
+            const stage2Total = run.results.reduce((s, r) => s + r.extraAllocated, 0);
+            const stackedData = run.results.map((r) => ({
+              village: r.villageName,
+              Stage1Floor: r.floorAllocated,
+              Stage2Extra: r.extraAllocated,
+            }));
+            return (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-[#102A43]">
+                      IceLedger Two-Stage Breakdown (Floor + Priority Extra)
+                    </h2>
+                    <p className="text-xs text-[#64748B]">
+                      Dark = Stage 1 guaranteed floor · Light = Stage 2 priority-weighted share.
+                    </p>
+                  </div>
+                  <div className="text-xs font-semibold text-[#102A43] tabular-nums bg-[#F8FAFC] border border-slate-200 px-3 py-1.5 rounded-lg">
+                    {formatLitres(stage1Total)} + {formatLitres(stage2Total)} ={' '}
+                    {formatLitres(run.totals.totalAllocated)}
+                  </div>
+                </div>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={stackedData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                      <XAxis dataKey="village" tick={{ fill: '#172B4D', fontSize: 12 }} />
+                      <YAxis
+                        tick={{ fill: '#64748B', fontSize: 11 }}
+                        tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`}
+                        axisLine={false}
+                      />
+                      <Tooltip
+                        cursor={{ fill: 'transparent' }}
+                        formatter={(value: number) => [formatLitres(value), '']}
+                        contentStyle={{
+                          borderRadius: '10px',
+                          border: '1px solid #CBD5E1',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px', fontWeight: 600 }} />
+                      <Bar
+                        dataKey="Stage1Floor"
+                        name="Stage 1: Hard Floor"
+                        stackId="ice"
+                        fill="#102A43"
+                      />
+                      <Bar
+                        dataKey="Stage2Extra"
+                        name="Stage 2: Priority Extra"
+                        stackId="ice"
+                        fill="#2D9CDB"
+                        radius={[4, 4, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Per-Village Table with Deterministic Explanations */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">

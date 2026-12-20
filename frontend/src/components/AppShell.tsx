@@ -52,7 +52,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] text-[#172B4D]">
+    <div className="min-h-screen flex bg-[#F8FAFC] text-[#172B4D] overflow-x-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#102A43] text-white border-r border-[#163A5F]">
         <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
@@ -173,15 +173,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-amber-50 text-amber-800 border border-amber-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+            <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-semibold tracking-wide bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
               SIMULATED DEMO DATA
             </span>
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
           {children}
         </main>
 
