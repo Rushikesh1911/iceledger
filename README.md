@@ -171,7 +171,7 @@ Two strictly independent projects — `frontend/` and `backend/` do **not** impo
 - **Live App (AWS Amplify Gen 3):** https://iceledger.amplify.app
 - **Deployed Backend API (API Gateway, `ap-south-1`):** https://c18nz2b8m0.execute-api.ap-south-1.amazonaws.com
 - **API Health Check:** https://c18nz2b8m0.execute-api.ap-south-1.amazonaws.com/health
-- **Demo Video:** `<add link here>` *(placeholder)*
+- **Demo Video:** https://youtu.be/Kjjhf1KjDag
 
 ## Screenshots
 
