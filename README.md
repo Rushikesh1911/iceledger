@@ -25,6 +25,7 @@ IceLedger is a transparent, deterministic water-allocation decision-support tool
 - [Repository Structure](#repository-structure)
 - [Tech Stack](#tech-stack)
 - [Live URL & Demo Video](#live-url--demo-video)
+- [Screenshots](#screenshots)
 - [Setup & Running Independently](#setup--running-independently)
 - [Environment Variables](#environment-variables)
 - [Seed Data](#seed-data)
@@ -175,7 +176,35 @@ Two strictly independent projects — `frontend/` and `backend/` do **not** impo
 
 ## Screenshots
 
-*(Add screenshots of Overview, Compare with what-if slider, and History before final submission.)*
+### Overview
+Shortage banner (`100,000 L` estimated vs `160,000 L` requested), live Leh weather context from Open-Meteo, KPI summary cards, Village Demand vs Latest Allocation chart, and Latest Saved Run card.
+
+![IceLedger Overview dashboard](docs/screenshots/01-overview.png)
+
+### Allocate
+Approved IceLedger run showing the two-stage breakdown stacked bar chart (Stage 1 hard floor `83,000 L` + Stage 2 priority extra `17,000 L`), per-village metrics, deterministic explanations, and contributing factor badges.
+
+![IceLedger Allocate two-stage breakdown](docs/screenshots/02-allocate.png)
+
+### Compare (Centrepiece)
+Side-by-side policy scorecard (`First-Come-First-Served`, `Equal Share`, `IceLedger`), verdict banner, interactive seasonal water budget slider (`60,000 L–160,000 L`) with Drought 75k / Seed 100k / Full 160k presets, Hard Entitlements toggle, computed *"Why they differ"* summary, and grouped allocation chart.
+
+![IceLedger Compare allocation policies side by side](docs/screenshots/03-compare.png)
+
+### Season Plan
+Time-phased 8-week release simulation with Default Simulated vs real Leh spring Positive Degree-Days (PDD) curve options, weekly tranche chart (amber bars mark shortage-mode weeks), interactive week slider with Play playback, and actual melt re-planning.
+
+![IceLedger Season Plan simulated melt curve](docs/screenshots/04-season-plan.png)
+
+### Map
+Interactive India / Ladakh Valley allocation map with policy switching, live Leh weather panel, selected village pin breakdown, and live API health status (`Healthy (dynamodb)`).
+
+![IceLedger Ice Stupa and village allocation map](docs/screenshots/05-map.jpg)
+
+### History (Audit Trail)
+Saved allocation runs with approval badges, side-by-side compare controls, policy weight summary, per-village deterministic explanations, and exact input snapshot JSON inspection.
+
+![IceLedger Allocation Run History](docs/screenshots/06-history.png)
 
 ---
 
